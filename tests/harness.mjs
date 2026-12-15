@@ -35,7 +35,7 @@ const waitS = Number(opt('--wait', '20'));
 const out = path.resolve(opt('--out', path.join(os.tmpdir(), 'pm-ext-shots')));
 const [W, H] = opt('--size', '1600x1000').split('x').map(Number);
 // Vivaldi by default (the user's browser); --browser chrome for a second opinion.
-const BROWSERS = { chrome: 'C:/Program Files/Google/Chrome/Application/chrome.exe', vivaldi: 'C:/Users/Light/AppData/Local/Vivaldi/Application/vivaldi.exe' };
+const BROWSERS = { chrome: 'C:/Program Files/Google/Chrome/Application/chrome.exe', vivaldi: `${process.env.LOCALAPPDATA}/Vivaldi/Application/vivaldi.exe` };
 const b0 = opt('--browser', 'vivaldi'), exe = BROWSERS[b0] || b0;
 const port = 9400 + Math.floor(Math.random() * 400);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

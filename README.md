@@ -1,6 +1,8 @@
 # BetterBet
 
-A read-only companion for Polymarket US crypto Up/Down windows (BTC 5m and 15m first). Runs in Vivaldi and Chrome.
+A read-only companion for [Polymarket US](https://polymarket.us) crypto Up/Down windows, built around BTC 5m and 15m. It runs in Chrome and Vivaldi.
+
+> **Not financial advice. Use at your own risk.** BetterBet shows prices, fees and your own history; it never places a bet for you, and nothing it shows is a recommendation.
 
 ## What it does
 
@@ -8,23 +10,27 @@ A read-only companion for Polymarket US crypto Up/Down windows (BTC 5m and 15m f
 - **Guardrails for tilt.** Daily loss limit, fee budget, losing streak, cool-down after a loss, and a session check. They warn you but never block a bet.
 - **Your real P&L after fees.** It rebuilds every bet from your fills, so today, this week and all time show the result before and after fees.
 - **Dashboard in its own tab.** Pages: Today, Journal, Tilt & habits, Costs, Market lab (historical base rates) and Settings.
-- **Recorder (off by default).** Settings → Recorder records BTC 5m and 15m order books and trades for research and exports them as `.jsonl.gz` for `research/recordings.py`. While on, it keeps a live connection open on your API key whenever the browser is open; read the card before you turn it on.
+- **Recorder (off by default).** Settings → Recorder records BTC 5m and 15m order books and trades for research and exports them as `.jsonl.gz`. While on, it keeps a live connection open on your API key whenever the browser is open; read the card before you turn it on.
 - **Read-only.** It never places, changes or cancels an order. The code has no order endpoints.
 
-## Install in Vivaldi
+## Install
 
-1. Open `vivaldi://extensions`.
-2. Turn on **Developer mode** (top right).
-3. Click **Load unpacked** and select this folder:
-   `C:\Users\Light\Desktop\claude\useful stuff\financial-system\polymarket-helper\extension`
-4. Pin the extension's icon to the toolbar if you like.
+1. Go to [Releases](../../releases) and download `betterbet-vX.Y.Z.zip` for the version you want (the newest is at the top).
+2. Unzip it. You get a folder such as `betterbet-v1.0.0` with `manifest.json` inside.
+3. Open `chrome://extensions` (Chrome) or `vivaldi://extensions` (Vivaldi) and turn on **Developer mode** (top right).
+4. Click **Load unpacked** and select the unzipped folder.
+5. Pin the extension's icon to the toolbar if you like.
 
-In Chrome the steps are the same, starting at `chrome://extensions`.
+Keep the folder where it is: the browser loads the extension from it.
+
+## Versions
+
+Every version is a [release](../../releases) with its own zip, so you can stay on an older one or go back to it at any time. To switch, remove BetterBet in the extensions page, then load the other version's folder. Your key and settings are kept only while the extension stays installed, so after a remove you add the key again.
 
 ## First run
 
 1. The **Welcome** page opens by itself.
-2. Paste your **Key ID** and **Secret**. You can get them from [polymarket.us/developer](https://polymarket.us/developer), or open `polymarket-helper\.env` in Notepad and copy the two values from there.
+2. Paste your **Key ID** and **Secret**. You create them at [polymarket.us/developer](https://polymarket.us/developer).
 3. Click **Save & test**. You should see "Connected" and your balance, and then your history loads.
 4. Paste the key into this extension's Welcome or Settings page only. Never paste it into a website, a chat or anywhere else.
 
@@ -51,7 +57,7 @@ Every limit has an on/off switch in Settings. Changes and switches apply at once
 
 ## Update
 
-After the files change, open `vivaldi://extensions` and click the **reload** arrow on BetterBet. Then refresh any open polymarket.us tabs. Your key, settings and history are kept.
+To update in place, replace the files in the folder you loaded with the new version's files, then click the **reload** arrow on BetterBet in the extensions page and refresh any open polymarket.us tabs. Your key, settings and history are kept.
 
 ## The guardrails, in plain words
 
@@ -72,24 +78,14 @@ The Stop sound can't be turned off, and the guardrail sounds never play below 30
 
 ## Recorder (optional)
 
-**What it records, and why.** Every BTC 5m and 15m order-book change and every trade, second by second, plus a check of this PC's clock against Coinbase every 10 minutes. This is the data the open research questions need (PLAN.md): does a resting sell beat selling now, does spot lead the odds, how wide are late-window spreads, what a final-minute price has meant, and how often locked 5m/15m pairs appear. The panel does not use it.
+**What it records, and why.** Every BTC 5m and 15m order-book change and every trade, second by second, plus a check of this PC's clock against Coinbase every 10 minutes. It is for research into questions like: does a resting sell beat selling now, does spot lead the odds, and how wide are late-window spreads. The panel does not use it.
 
 **Turn it on** in Settings → Recorder. It is off by default. Read the card first:
 - While it is on, the extension keeps a live connection open on your API key whenever the browser is open, even with no polymarket.us tab. That connection downloads up to about 13 GB a day.
 - Polymarket has not said whether all-day connections are OK. Signed requests stop at the first rate-limit reply.
 - The browser stores about 115 MB per 24 hours recorded and keeps 14 days.
 
-**Export new, weekly.** Click **Export new** and save the `updown-rec-….jsonl.gz` file outside this folder, for example in `polymarket-helper\research\exports`. The file holds only public market data. Recordings you have not exported are deleted after 14 days. 48 hours before that, the card, the top bar ("Rec: export soon") and one notification warn you.
-
-**Run the research** from the `polymarket-helper` folder:
-
-```
-python research/recordings.py research/exports/*.jsonl.gz
-```
-
-It prints data quality first, then analyses (a)–(e). It fetches each window's result from Polymarket and Coinbase trades, at most one request a second, and caches them in `research/cache`. Run it within about 75 days of recording, because Coinbase's trade history reaches about 78 days back.
-
-**"need N more windows"** means there is not yet enough data for that number, so record N more windows of that kind before it is reported. A verdict uses only the newest third of the windows, which no choice was made on, and needs 100 windows there (PLAN.md's adoption rule). The first time that third is big enough, the script writes `research/recordings-split.json` and freezes the split. Keep that file. Locked pairs (a) need 30 different 15m windows that had one, which is about 2–3 months at 8 hours a day.
+**Export new, weekly.** Click **Export new** and save the `updown-rec-….jsonl.gz` file. It holds only public market data, one JSON line per event. Recordings you have not exported are deleted after 14 days. 48 hours before that, the card, the top bar ("Rec: export soon") and one notification warn you.
 
 ## Privacy
 
@@ -101,8 +97,12 @@ It prints data quality first, then analyses (a)–(e). It fetches each window's 
 ## For development
 
 - Tests: `node tests/<name>.test.mjs` (Node 22.15+, no dependencies).
-- Screenshots: `node tests/harness.mjs` renders pages in a throwaway Vivaldi profile. The current set lives in `../docs/shots`, outside this folder, because the live shots show real account data.
+- Screenshots: `node tests/harness.mjs` renders pages in a throwaway Chrome or Vivaldi profile.
 - Themes live in `dashboard/themes/<name>.css`, every rule under `:root[data-theme="<name>"]` except the token block, which also goes on `:host` because the panel loads the file into its shadow root; the panel's own materials for a theme are `content/themes/<name>.css` (`dev/panel-themes.html` shows all four side by side); `tests/shared.test.mjs` checks their contrast, including every heatmap shade. `dashboard.html?dev&theme=<name>&palette=pm` pins a theme and side palette for screenshots.
 - Fonts: `fonts/` holds the themes' bundled fonts (Outfit, Manrope, JetBrains Mono, Barlow, Barlow Condensed; Latin only), declared in `dashboard/fonts.css`. All are under the SIL Open Font License; the license texts are `fonts/OFL-*.txt`.
 - `dashboard.html?dev` renders made-up trades from `dev/dashboard-fixture.json` (rebuild it with `node dev/make-dashboard-fixture.mjs`). Variants: `?dev=stop`, `?dev=nokey`, `?dev=recoff`, `?dev=recpaused`.
 - Harness extras: `--record` turns the recorder on, `--export <file>` saves everything recorded at the end of the run, `--frames <file>` logs the engine socket's frames.
+
+## Disclaimer
+
+BetterBet is an independent project. It is not made, endorsed or supported by Polymarket. It is not financial advice. Prediction markets can lose you money; use it at your own risk.
