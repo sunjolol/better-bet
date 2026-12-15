@@ -1,0 +1,151 @@
+/* Panel in Instrument: after dashboard/themes/instrument.css. content/panel.js loads it into the panel's shadow root
+   after panel.css and dashboard/themes/instrument.css (whose tokens, incl. --i-*, it uses), only while it is on. The panel is one machined light plate; the header is its engraved title band; everything else sits on a dark glass screen in a gunmetal bezel
+   (grid lines set by --i-grid, chamfered corner). Labels are condensed caps, buttons are bevelled keys, readouts glow, lights are LEDs. */
+
+:host {
+  --pt-key-hi: linear-gradient(180deg, #434c62 0%, #333b4f 55%, #2b3242 100%);
+}
+
+/* the plate */
+.pmh { background: var(--i-plate); box-shadow: var(--i-plate-shadow); }
+.pmh[data-dock="embedded"] { border-radius: 16px; box-shadow: var(--i-plate-shadow); }
+
+/* the screen behind everything under the title band */
+.in { position: relative; isolation: isolate; --pad-x: 16px; }
+.in::before {
+  content: ""; position: absolute; inset: 42px 8px 10px; z-index: -1; pointer-events: none;
+  border: 6px solid transparent; border-radius: 10px;
+  background-image:
+    linear-gradient(225deg, rgba(255, 255, 255, 0) 9px, rgba(255, 255, 255, 0.2) 9.6px, rgba(255, 255, 255, 0.2) 10.6px, rgba(255, 255, 255, 0) 11.2px),
+    linear-gradient(rgba(255, 255, 255, calc(0.06 * var(--i-grid))) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, calc(0.06 * var(--i-grid))) 1px, transparent 1px),
+    linear-gradient(rgba(255, 255, 255, calc(0.028 * var(--i-grid))) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, calc(0.028 * var(--i-grid))) 1px, transparent 1px),
+    radial-gradient(130% 115% at 50% 38%, rgba(0, 0, 0, 0) 55%, rgba(4, 6, 12, 0.3) 100%),
+    radial-gradient(130% 70% at 50% -10%, rgba(80, 92, 120, 0.3) 0%, rgba(80, 92, 120, 0) 70%),
+    linear-gradient(180deg, #262c3c 0%, #1d2232 300px, #181c29 100%),
+    linear-gradient(180deg, #a7aebb 0%, #8d95a3 48%, #737b8b 100%);
+  background-size: 100% 100%, 72px 72px, 72px 72px, 18px 18px, 18px 18px, 100% 100%, 100% 343px, 100% 100%, 100% 100%;
+  background-position: 100% 0, -1px -1px, -1px -1px, -1px -1px, -1px -1px, 0 0, 0 0, 0 0, 0 0;
+  background-repeat: no-repeat, repeat, repeat, repeat, repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+  background-clip: padding-box, padding-box, padding-box, padding-box, padding-box, padding-box, padding-box, padding-box, border-box;
+  background-origin: padding-box, padding-box, padding-box, padding-box, padding-box, padding-box, padding-box, padding-box, border-box;
+  box-shadow: inset 0 0 0 1px #0b0e15, inset 0 0 0 2px rgba(255, 255, 255, 0.1), inset 0 18px 24px -14px rgba(0, 0, 0, 0.85), inset 0 -10px 18px -12px rgba(0, 0, 0, 0.5);
+  clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%);
+}
+.micro { font-family: var(--font-cond); font-size: 11px; letter-spacing: 0.15em; }
+
+/* title band: engraved ink on metal, keys for buttons */
+.hd { height: 42px; }
+.hd-m, .hd-ttl { color: #1f2635; text-shadow: 0 1px 0 #ffffff; font-family: var(--font-cond); font-size: 18px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.hd-t { color: var(--i-ink-3); text-shadow: 0 1px 0 #ffffff; font-family: var(--font-cond); font-size: 12px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; }
+.ib { border-radius: 7px; color: #b9c1d0; background: var(--i-key); box-shadow: var(--i-key-shadow); }
+.ib:hover { color: #fff; background: var(--pt-key-hi); }
+.ib:active { background: var(--i-key-down); box-shadow: var(--i-key-down-shadow); }
+.hd .ib { width: 26px; height: 26px; }
+.hd .ib + .ib { margin-left: 6px; }
+.hd .txt { color: var(--i-ink-2); text-shadow: 0 1px 0 #ffffff; }
+.pick, .btn {
+  border: 0; border-radius: 7px; color: #c9d1de; background: var(--i-key); box-shadow: var(--i-key-shadow);
+  font-family: var(--font-cond); font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase;
+}
+.pick:hover, .pick[aria-expanded="true"], .btn:hover { color: #fff; background: var(--pt-key-hi); }
+.btn:active { background: var(--i-key-down); box-shadow: var(--i-key-down-shadow); }
+.menu { border: 0; border-radius: 10px; padding: 5px; background: linear-gradient(180deg, #141822, #1f2433); box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(0, 0, 0, 0.5), 0 10px 24px rgba(0, 0, 0, 0.5); }
+.menu button { border-radius: 6px; font-family: var(--font-cond); letter-spacing: 0.07em; text-transform: uppercase; background: var(--i-key); box-shadow: var(--i-key-shadow); color: #b4bdcd; }
+.menu button[aria-checked="true"] { color: #ffc54d; text-shadow: 0 0 6px rgba(255, 179, 33, 0.35); background: var(--i-key-down); box-shadow: var(--i-key-down-shadow); }
+
+/* verdict: a status line in condensed caps on the glass */
+.vd { margin: 12px var(--pad-x) 2px; border-radius: 6px; font-family: var(--font-cond); letter-spacing: 0.08em; text-transform: uppercase; }
+.vd.t-calm { font-size: 13px; color: #a3acbd; }
+.vd.t-calm .v-ic, .vd.t-info .v-ic, .vd.t-break .v-ic { color: #eef2f8; filter: drop-shadow(0 0 4px rgba(223, 232, 247, 0.7)); }
+.vd.t-info, .vd.t-caution, .vd.t-stale { background: linear-gradient(180deg, rgba(47, 54, 71, 0.7), rgba(38, 44, 58, 0.7)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.45); }
+.vd.t-caution { box-shadow: inset 3px 0 0 var(--i-amber), inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.45); }
+.vd.t-warning { color: var(--i-amber-hot); background: linear-gradient(180deg, #3a3221, #2c271d); box-shadow: inset 0 0 0 1px rgba(255, 179, 33, 0.5), 0 0 14px rgba(255, 179, 33, 0.18); }
+.vd.t-stop { color: #fff; background: linear-gradient(180deg, #c8323f, #8e1b26); box-shadow: inset 0 1px 0 rgba(255, 200, 200, 0.4), inset 0 -2px 0 rgba(60, 0, 0, 0.4), 0 0 0 1px rgba(40, 0, 0, 0.7), 0 0 16px rgba(255, 77, 94, 0.45); }
+
+/* cards: engraved sections on the glass (the screen grid shows through) */
+.bd { gap: 10px; padding-top: 8px; }
+.card { border-radius: 6px; background: linear-gradient(180deg, rgba(10, 13, 20, 0.28), rgba(10, 13, 20, 0.4)); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.6), inset 0 0 0 2px rgba(255, 255, 255, 0.055), 0 1px 0 rgba(255, 255, 255, 0.04); }
+
+/* Now card: condensed glowing readouts, a dark slot meter with an amber centre tick, the chart in a recessed well */
+.h-val { font-family: var(--font-cond); font-size: 46px; font-weight: 600; letter-spacing: 0.01em; }
+.h-val .hv { text-shadow: 0 0 16px color-mix(in srgb, currentColor 45%, transparent); }
+.h-cd { font-family: var(--font-cond); font-size: 26px; font-weight: 700; letter-spacing: 0.02em; text-shadow: 0 0 12px rgba(233, 237, 244, 0.35); }
+.h-cd .micro { text-shadow: none; }
+.mtr-e { font-family: var(--font-cond); font-size: 11px; letter-spacing: 0.15em; }
+.mtr-t { top: 1px; height: 8px; border-radius: 4px; background: linear-gradient(180deg, #10131b, #1b2030); box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 255, 255, 0.06); }
+.mtr-f { top: 3px; height: 4px; border-radius: 2px; }
+.mtr-s { background: rgba(255, 255, 255, 0.14); }
+.mtr-c { top: -2px; height: 14px; width: 2px; margin-left: -1px; background: var(--i-amber-hot); box-shadow: 0 0 4px rgba(255, 179, 33, 0.7); }
+.mtr-m { box-shadow: 0 0 0 2px #10131b, 0 0 8px rgba(223, 232, 247, 0.55); }
+.ch { margin: 0 8px 8px; border-radius: 4px; overflow: hidden; background: var(--i-well); box-shadow: var(--i-well-shadow); }
+.kn path[style*="stroke:var(--chart-line)"] { filter: drop-shadow(0 0 3px rgba(233, 237, 244, 0.55)); }
+.ch text { font-family: var(--font-cond) !important; letter-spacing: 0.06em; }
+
+/* holding card and side boxes: the side as a lit LED strip on the left edge */
+.pc, .sc { position: relative; border-left: 0; padding-left: 13px; }
+.pc::before, .sc::before {
+  content: ""; position: absolute; left: 4px; top: 10px; bottom: 10px; width: 3px; border-radius: 1px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--down-solid) 55%, #fff), var(--down-solid));
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 0 9px color-mix(in srgb, var(--down-solid) 75%, transparent);
+}
+:is(.pc.s-up, .sc:not(.s-down))::before {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--up-solid) 55%, #fff), var(--up-solid));
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 0 9px color-mix(in srgb, var(--up-solid) 75%, transparent);
+}
+.sc.sk-c::before { display: none; }
+.pc-s { font-family: var(--font-cond); font-size: 15px; letter-spacing: 0.05em; }
+.pc-ol { font-family: var(--font-cond); letter-spacing: 0.12em; }
+.pc-n, .sb-c, .pc-tc, .pc-ov, .tgt-v { font-family: var(--font-cond); font-weight: 600; letter-spacing: 0.02em; }
+.pc-n, .sb-c, .pc-tc { font-size: 23px; }
+.pc-n, .pc-ov .num, .sb-c, .pc-tc { text-shadow: 0 0 12px color-mix(in srgb, currentColor 40%, transparent); }
+.pc-o { border-radius: 5px; background: var(--i-well); box-shadow: var(--i-well-shadow); }
+.tg .ib { border: 0; color: #c9d1de; }
+
+/* results log: LED segments that light green or red */
+.lgs { gap: 4px; }
+.lg { width: 16px; height: 10px; border-radius: 2px; background: linear-gradient(180deg, #131722, #222838); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.05); }
+.lg.win { background: linear-gradient(180deg, #e2fff0, #3ddc97 55%, #16905b); box-shadow: 0 0 8px rgba(61, 220, 151, 0.6), inset 0 1px 0 #e2fff0; }
+.lg.loss { background: linear-gradient(180deg, #ffe0e3, #ff5d6c 55%, #c72b3b); box-shadow: 0 0 8px rgba(255, 77, 94, 0.6), inset 0 1px 0 #ffe0e3; }
+.lg.open { background: linear-gradient(180deg, #ffffff, #dfe8f7 55%, #a9b8d3); box-shadow: 0 0 7px rgba(223, 232, 247, 0.5), inset 0 1px 0 #ffffff; }
+.lg.live { outline: 1.5px solid var(--i-amber); outline-offset: 2px; }
+
+/* the bet list: straight on the glass, a darker header strip, seams between rows */
+/* panel.js fits floor((height - 20) / 28) rows: 26px rows leave room for the taller header, so the last row is never cut */
+.tape { --tape-row: 26px; }
+.tape > .micro { height: 22px; margin: 2px 0 0; padding: 0 8px; border-radius: 4px; background: rgba(8, 11, 18, 0.45); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6), 0 1px 0 rgba(255, 255, 255, 0.05); }
+/* the log and bet rows sit on bare glass: keep them off the bezel (cards carry their own frame) */
+.dis { padding: 0 6px; }
+.tr { color: var(--text-1); }
+.tr + .tr, .tr + .more { border-top: 1px solid rgba(255, 255, 255, 0.05); }
+.tr-t { font-family: var(--font-cond); font-size: 13px; letter-spacing: 0.04em; color: var(--text-2); }
+.tr-n .dot { width: 7px; height: 7px; }
+.tr-n .dot.gain { background: radial-gradient(circle at 35% 35%, #e2fff0 0%, #3ddc97 55%, #16905b 100%); box-shadow: 0 0 5px rgba(61, 220, 151, 0.9); }
+.tr-n .dot.loss { background: radial-gradient(circle at 35% 35%, #ffe0e3 0%, #ff5d6c 55%, #c72b3b 100%); box-shadow: 0 0 5px rgba(255, 77, 94, 0.9); }
+.chip, .tr .chip.ol, .ac {
+  border: 0; border-radius: 4px; color: #bcc5d4; font-family: var(--font-cond); letter-spacing: 0.05em;
+  background: linear-gradient(180deg, #2f3647, #262c3a); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+.tr .chip { height: 18px; padding: 0 7px; font-size: 12px; }
+.ac { height: 16px; padding: 0 5px; font-size: 11px; }
+.chip.warn { color: var(--i-amber-hot); background: linear-gradient(180deg, #3a3221, #2c271d); box-shadow: inset 0 0 0 1px rgba(255, 179, 33, 0.5), 0 0 10px rgba(255, 179, 33, 0.14); }
+.more button { color: var(--text-1); font-family: var(--font-cond); letter-spacing: 0.1em; text-transform: uppercase; text-decoration: underline; text-decoration-color: rgba(255, 179, 33, 0.7); text-underline-offset: 3px; }
+.more button:hover { background: none; color: #fff; text-decoration-color: var(--i-amber); }
+
+/* footer: condensed caps, LED feed dots; lifted off the bezel */
+.ft { margin-bottom: 14px; padding: 0 calc(var(--pad-x) + 6px); font-family: var(--font-cond); font-size: 11.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #a3acbd; }
+.f-live .ic, .f-delayed .ic { color: #3ddc97; filter: drop-shadow(0 0 3px rgba(61, 220, 151, 0.9)); }
+.f-stale .ic, .f-down .ic { filter: drop-shadow(0 0 3px rgba(255, 179, 33, 0.9)); }
+
+/* collapsed rail (48px): too narrow for the plate and bezel, so it is a plain strip of the dark glass */
+.pmh:has(.rail) { background: linear-gradient(180deg, #262c3c 0%, #1d2232 300px, #181c29 100%); box-shadow: inset 0 0 0 1px #0b0e15, inset 0 0 0 2px rgba(255, 255, 255, 0.1); }
+.in:has(.rail)::before { display: none; }
+.rail { font-family: var(--font-cond); letter-spacing: 0.08em; }
+.r-cd { font-size: 14px; text-shadow: 0 0 10px rgba(233, 237, 244, 0.35); }
+
+/* stop card, tooltip */
+.stopc { border: 0; border-radius: 6px; background: linear-gradient(180deg, rgba(90, 18, 28, 0.75), rgba(58, 12, 20, 0.8)); box-shadow: inset 0 0 0 1px rgba(255, 77, 94, 0.55), 0 0 18px rgba(255, 77, 94, 0.2); }
+.st-b .btn.pri { color: #2a1900; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35); background: var(--i-lit); box-shadow: var(--i-lit-shadow); }
+.st-c input { border: 0; border-radius: 5px; background: var(--i-well); box-shadow: var(--i-well-shadow); }
+.tip { border: 0; border-radius: 6px; background: linear-gradient(180deg, #262c3c, #1d2232); box-shadow: inset 0 0 0 1px #0b0e15, inset 0 0 0 2px rgba(255, 255, 255, 0.08), 0 10px 24px rgba(0, 0, 0, 0.5); }

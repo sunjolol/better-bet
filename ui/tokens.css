@@ -1,0 +1,233 @@
+/* BetterBet design tokens (SHARED, owned by the lead; see docs/design-spec.md section D).
+   Loaded by the docked panel inside its shadow root (:host) and by every extension page (:root).
+   px only: the panel lives inside polymarket.us, whose root font size we do not control.
+
+   Three color jobs that never mix:
+     side   = which outcome (Up / Down)          -> --up-*, --down-*   always with a ▲ / ▼ glyph
+     money  = gain or loss in dollars            -> --gain, --loss     always with + / − (U+2212)
+     status = guardrail tier and data freshness  -> --warn-*, --bad-*, --feed-*  always with icon + label
+   Calm is grey. Nothing else gets color. Fees are money lost, so fee hatches use the loss hue (--chart-fee).
+   tests/shared.test.mjs checks every text/background pair listed there at >= 4.5:1; add a pair when you add a token. */
+
+:root,
+:host {
+  color-scheme: dark;
+
+  /* Surfaces (slate dark). Elevation = a lighter surface, never a shadow. */
+  --bg-0: #111113;          /* panel and page background */
+  --bg-1: #18191b;          /* card */
+  --bg-2: #212225;          /* hover, input, chip */
+  --bg-3: #272a2d;          /* pressed, bar track, selected row */
+  --bg-4: #2e3135;          /* active tab, selected chip */
+  --scrim: rgba(17, 17, 19, 0.94);   /* break overlay (panel content shows through at 6%) and drawer backdrop */
+
+  /* Borders */
+  --line-subtle: #232528;   /* zone dividers inside the panel, table row rules */
+  --line: #363a3f;          /* card borders, decorative */
+  --line-strong: #43484e;   /* interactive borders: inputs, buttons, toggles */
+
+  /* Text. --text-off is decorative/disabled only, never for something the trader must read. */
+  --text-1: #edeef0;        /* primary, 16:1 on --bg-0 */
+  --text-2: #b0b4ba;        /* secondary, 9:1 */
+  --text-3: #8b8f98;        /* labels and units, 5.5:1 */
+  --text-off: #696e77;      /* disabled, placeholder dashes */
+
+  /* Side: Up = blue, Down = orange (deuteranopia-safe; red/green is reserved for money). */
+  --up-text: #70b8ff;
+  --up-solid: #0090ff;
+  --up-fill: #0d2847;
+  --up-line: #104d87;
+  --up-tint: rgba(0, 144, 255, 0.22);   /* chart area between the index and the line */
+  --up-wash: rgba(0, 144, 255, 0.08);   /* chart half-plane background */
+  --down-text: #ffa057;
+  --down-solid: #f76b15;
+  --down-fill: #331e0b;
+  --down-line: #66350c;
+  --down-tint: rgba(247, 107, 21, 0.22);
+  --down-wash: rgba(247, 107, 21, 0.08);
+
+  /* Money: realized or marked dollars. Green only when net > 0 after fees. */
+  --gain: #3dd68c;
+  --gain-fill: #132d21;
+  --gain-line: #20573e;
+  --loss: #ff92ad;          /* crimson-pink: stays apart from Down orange and warn amber, also under deutan/protan simulation */
+  --loss-fill: #3a1422;
+  --loss-line: #6e2540;
+  --zero: var(--text-1);
+
+  /* Status: guardrail tiers and freshness. Amber = Caution/Warning/stale; red = Stop and breached limits only. */
+  --warn: #ffc53d;          /* Caution text and icon, Warning text */
+  --warn-fill: #302008;     /* Warning strip background */
+  --warn-line: #714f19;
+  --bad: #e5484d;           /* breached bar fill, Stop accent and octagon icon (never a text background) */
+  --bad-strong: #b42318;    /* Stop strip, Stop rail, stop badge: background for --on-strong text (6.6:1) */
+  --on-strong: #ffffff;     /* text on --bad-strong, weight 600 */
+  --bad-fill: #3b1219;      /* Stop card background */
+  --bad-line: #8c333a;
+  --bad-text: #ffd1d9;      /* text on --bad-fill only */
+  --stale-opacity: 0.4;     /* stale values fade to this, plus a "stale 9s" chip */
+  --info: #b0b4ba;
+
+  /* Feed dots (6px, always with a text label). live = filled --feed-live; delayed = ring --feed-live + age;
+     stale = filled --feed-stale + age in --warn; down = filled --feed-stale + "down" in --warn; off = ring --feed-off + "off". */
+  --feed-live: #b0b4ba;     /* grey, not green (dark cockpit) */
+  --feed-stale: #ffc53d;
+  --feed-off: #696e77;
+
+  /* Charts */
+  --chart-line: #edeef0;    /* index path */
+  --chart-ref: #b0b4ba;     /* price-to-beat line (dashed 4 3) */
+  --chart-grid: #232528;
+  --chart-fee: rgba(255, 146, 173, 0.45);   /* fees: 45deg hatch, 1.5px lines 5px apart, in the gross-net gap and fee bars */
+  --chart-neg-hatch: rgba(237, 238, 240, 0.18); /* heatmaps: 45deg hatch (1px lines 4px apart) over negative cells, so sign never rests on hue */
+  --chart-net: #edeef0;     /* net P&L line (solid) */
+
+  /* Typography. Every number uses .num (tabular digits). */
+  /* --font-page is set on the panel host from the page's own computed body font (polymarket.us loads Inter under a hashed name). */
+  --font-sans: var(--font-page, Inter), "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fs-hero: 40px;   --lh-hero: 40px;   /* panel hero number, break countdown */
+  --fs-kpi: 32px;    --lh-kpi: 36px;    /* dashboard KPI */
+  --fs-title: 22px;  --lh-title: 28px;  /* dashboard page title */
+  --fs-lg: 20px;     --lh-lg: 24px;     /* countdown, card price, drawer title */
+  --fs-md: 15px;     --lh-md: 20px;     /* dashboard card titles, primary buttons */
+  --fs-body: 13px;   --lh-body: 18px;   /* default text, table cells */
+  --fs-sm: 12px;     --lh-sm: 16px;     /* secondary rows, chips */
+  --fs-micro: 11px;  --lh-micro: 14px;  /* UPPERCASE labels, +0.04em tracking, --text-3 */
+  --fs-tiny: 10px;   --lh-tiny: 12px;   /* chart axis and in-plot labels, track tick labels only */
+  --ls-micro: 0.04em;
+  --ls-hero: -0.02em;
+
+  /* Spacing: 4px grid */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+  --sp-12: 48px;
+
+  /* Radii */
+  --r-xs: 3px;     /* bars, pips */
+  --r-sm: 4px;     /* chips, tags */
+  --r-md: 6px;     /* buttons, inputs */
+  --r-lg: 8px;     /* panel cards */
+  --r-xl: 12px;    /* dashboard cards, drawer */
+  --r-pill: 999px;
+
+  /* Motion. Only the verdict strip and new tape rows flash; the countdown never animates. */
+  --dur-fast: 100ms;          /* hover, press */
+  --dur-base: 160ms;          /* collapse, menus */
+  --dur-slow: 240ms;          /* drawer, scrim */
+  --dur-flash-hold: 100ms;    /* flash = 15% tint held, then faded */
+  --dur-flash-fade: 350ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-cue: 1500ms;          /* reduced-motion substitute for a flash: static 2px inset outline, then removed in one step */
+
+  /* Focus: 2px outline, 2px offset (see :focus-visible below; outlines survive forced-colors mode). */
+  --focus-color: #b0b4ba;
+
+  /* Panel geometry (section B of the spec) */
+  --panel-w: 360px;          /* runtime value set by the panel from the saved width */
+  --panel-w-min: 320px;
+  --panel-w-max: 480px;
+  --panel-wide: 400px;       /* container-query breakpoint for the wide layout */
+  --rail-w: 48px;
+  --pad-x: 12px;             /* 16px at >= 400px */
+  --block-gap: 8px;          /* gap between the panel's four blocks; no full-width dividers */
+  --zone-header: 40px;
+  --zone-verdict: 48px;
+  --now-hero: 80px;          /* hero part of the Now card (an optional note line takes its height from the chart) */
+  --now-chart: 128px;        /* chart part of the Now card; the docked panel sets 128–300px on its host from the viewport height */
+  --zone-cards: 156px;       /* Decision block: the holding card; the side boxes are shorter (--dz) */
+  --zone-bars: 28px;         /* the results log row */
+  --zone-footer: 32px;
+  --zone-value: 70px;        /* value snipe row under the Now card, when its rule is on; it takes its height from the chart */
+  --tape-row: 28px;
+  --btn-h: 32px;             /* strip buttons */
+  --btn-h-stop: 36px;        /* Stop card buttons */
+
+  /* Dashboard geometry (section C) */
+  --dash-max: 1600px;
+  --dash-pad: 32px;
+  --dash-gutter: 24px;
+  --topbar-h: 56px;
+  --row-h: 32px;
+  --drawer-w: 520px;
+
+  /* Layers */
+  --z-panel: 2147483646;
+  --z-drawer: 20;
+  --z-menu: 30;
+  --z-scrim: 40;
+  --z-tooltip: 50;
+}
+
+/* "Match Polymarket" palette: Up green / Down red like the site's buttons. Only side colors change;
+   money keeps green/red, so glyphs (▲▼ for side, +/− for money) carry the meaning. */
+:root[data-palette="pm"],
+:host([data-palette="pm"]),
+[data-palette="pm"] {
+  --up-text: #4cc38a;
+  --up-solid: #30a46c;
+  --up-fill: #0f291e;
+  --up-line: #1b543a;
+  --up-tint: rgba(48, 164, 108, 0.22);
+  --up-wash: rgba(48, 164, 108, 0.08);
+  --down-text: #ff6369;
+  --down-solid: #e5484d;
+  --down-fill: #3b1219;
+  --down-line: #72232d;
+  --down-tint: rgba(229, 72, 77, 0.22);
+  --down-wash: rgba(229, 72, 77, 0.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root,
+  :host {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-slow: 0ms;
+    --dur-flash-hold: 0ms;
+    --dur-flash-fade: 0ms;
+  }
+}
+
+/* Shared primitives: the only classes defined here. Everything else lives in panel.css / dashboard.css. */
+.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "case" 1;
+}
+.micro {
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-micro);
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.up { color: var(--up-text); }
+.down { color: var(--down-text); }
+.gain { color: var(--gain); }
+.loss { color: var(--loss); }
+.zero { color: var(--zero); }
+.stale { opacity: var(--stale-opacity); }
+.what-if { font-style: italic; color: var(--text-2); }
+/* "$" and "¢" in hero and KPI values (fmt.units): "$" top-aligned with the digits, "¢" (class "unit cent") on the baseline */
+.unit { font-size: 0.6em; vertical-align: 0.48em; line-height: 0; margin: 0 0.03em; color: var(--text-2); font-weight: inherit; }
+.unit.cent { vertical-align: baseline; font-size: 0.7em; }
+.unit.signed { margin-left: -0.1em; } /* a sign's wide advance leaves a gap before the small "$" */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+:focus:not(:focus-visible) { outline: none; }
+:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
+@media (forced-colors: active) {
+  :focus-visible { outline-color: Highlight; }
+}

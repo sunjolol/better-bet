@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Panel gallery</title>
+<link rel="stylesheet" href="../ui/tokens.css">
+<style>
+  body { margin: 0; padding: 16px 24px; background: var(--bg-0); color: var(--text-2); font: 500 12px/16px var(--font-sans); }
+  #g { display: flex; flex-wrap: wrap; gap: 24px; }
+  .st h2 { margin: 0 0 6px; font-size: var(--fs-sm); font-weight: 600; color: var(--text-1); }
+  .row { display: flex; gap: 24px; align-items: flex-start; }
+  .cell > div:first-child { margin-bottom: 4px; color: var(--text-3); }
+</style>
+</head>
+<body>
+<!-- ?s=flat,holding (states; default all)  &w=320,360,440,rail (default)  &h=894 (panel height) -->
+<div id="g"></div>
+<script src="../ui/format.js"></script>
+<script src="../ui/icons.js"></script>
+<script src="../content/chart.js"></script>
+<script src="../content/panel.js"></script>
+<script type="module" src="gallery.js"></script>
+</body>
+</html>

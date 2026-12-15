@@ -1,0 +1,121 @@
+/* Panel in Obsidian: dark soft-UI after dashboard/themes/obsidian.css. content/panel.js loads it into the panel's
+   shadow root after panel.css and dashboard/themes/obsidian.css (whose tokens, incl. --ob-*, it uses), only while on. Charcoal slabs lit from the top left,
+   pressed wells for readouts, knobs for buttons, glowing beads and an ember accent; times and prices in mono. */
+
+:host {
+  --pt-raise: inset 1px 1px 0 rgba(255, 255, 255, 0.07), -3px -3px 8px rgba(255, 255, 255, 0.022), 5px 7px 14px rgba(0, 0, 0, 0.5);
+  --pt-well-bg: linear-gradient(145deg, #17181b, #1d1f23);
+}
+
+.pmh {
+  background:
+    radial-gradient(520px 420px at 16% 0%, rgba(80, 86, 96, 0.3), transparent 62%),
+    radial-gradient(480px 560px at 92% 100%, rgba(0, 0, 0, 0.34), transparent 65%),
+    linear-gradient(165deg, #26292d 0%, #222428 38%, #1c1d20 75%, #18191b 100%);
+}
+.pmh[data-dock="embedded"] { border-radius: 22px; box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.55), 0 16px 40px rgba(0, 0, 0, 0.5); }
+.in { --pad-x: 12px; }
+.micro { font-size: 10.5px; font-weight: 700; letter-spacing: 0.09em; }
+
+/* header: bold series, knob buttons */
+.hd { height: 48px; }
+.hd-m { font-weight: 700; letter-spacing: -0.01em; }
+.hd-t { font-family: var(--ob-mono); font-size: 11px; letter-spacing: -0.02em; }
+.ib { border-radius: 9px; color: var(--text-2); background: var(--ob-knob); box-shadow: var(--ob-raise-sm); }
+.ib:hover { color: var(--text-1); background: var(--ob-knob-hi); }
+.ib:active { background: #1f2125; box-shadow: var(--ob-press-sm); }
+.hd .ib + .ib { margin-left: 6px; }
+.pick, .btn { border: 0; border-radius: 11px; font-weight: 700; color: var(--text-1); background: var(--ob-knob); box-shadow: var(--ob-raise-sm); }
+.pick:hover, .pick[aria-expanded="true"], .btn:hover { background: var(--ob-knob-hi); }
+.btn:active { background: #1f2125; box-shadow: var(--ob-press-sm); }
+.menu { border: 0; border-radius: 14px; background: var(--ob-surf); box-shadow: var(--ob-raise-md); }
+.menu button { border-radius: 9px; font-weight: 700; }
+.menu button[aria-checked="true"] { background: linear-gradient(145deg, #1b1c20, #222428); box-shadow: var(--ob-press-sm); }
+
+/* verdict: a pressed readout when calm; amber ring, amber glow or red glow as it escalates */
+.vd { height: 40px; margin: 2px var(--pad-x) 6px; border-radius: 13px; font-weight: 700; }
+.vd.t-calm, .vd.t-info, .vd.t-break, .vd.t-stale { background: var(--pt-well-bg); box-shadow: var(--ob-press-sm); }
+.vd.t-calm .v-tx, .vd.t-break .v-tx { font-weight: 700; }
+.vd .v-fig { font-family: var(--ob-mono); font-size: 12.5px; font-weight: 600; }
+.vd.t-caution { background: var(--ob-knob); box-shadow: var(--ob-raise-sm), inset 0 0 0 1px rgba(255, 207, 77, 0.4); }
+.vd.t-warning { background: linear-gradient(145deg, #3a3322, #2b2719); box-shadow: inset 1px 1px 0 rgba(255, 230, 160, 0.1), inset 0 0 0 1px rgba(255, 207, 77, 0.32), 0 8px 22px -8px rgba(255, 194, 71, 0.55); }
+.vd.t-stop { color: #fff; background: linear-gradient(145deg, #8a1c22, #5c1116); box-shadow: inset 1px 1px 0 rgba(255, 170, 170, 0.22), 0 0 0 1px rgba(255, 75, 75, 0.4), 0 8px 26px -6px rgba(255, 60, 60, 0.6); }
+.vd.t-stop .btn { color: #2a0e02; background: var(--ob-ember-g); }
+
+/* cards: charcoal slabs, top-left rim light, deep drop shadow */
+.bd { gap: 12px; padding-top: 8px; padding-bottom: 14px; }
+.card { background: var(--ob-surf); box-shadow: var(--pt-raise); }
+
+/* Now card: heavy hero with a glow, a mono countdown, a pressed meter and chart well */
+.h-val { font-weight: 800; letter-spacing: -0.03em; }
+.h-val .hv.up { text-shadow: 0 0 18px color-mix(in srgb, var(--up-solid) 45%, transparent); }
+.h-val .hv.down { text-shadow: 0 0 18px color-mix(in srgb, var(--down-solid) 45%, transparent); }
+.h-cd { font-family: var(--ob-mono); font-weight: 600; letter-spacing: -0.04em; }
+.h-cd .micro { font-family: var(--font-sans); letter-spacing: 0.09em; }
+.mtr-t { top: 0; height: 10px; border-radius: 6px; background: linear-gradient(145deg, #151619, #1c1d21); box-shadow: var(--ob-press-sm); }
+.mtr-f { top: 3px; height: 4px; border-radius: 3px; }
+.mtr-s { background: rgba(255, 255, 255, 0.12); }
+.mtr-c { background: rgba(255, 255, 255, 0.35); }
+.mtr-m { top: -1px; width: 12px; height: 12px; margin-left: -6px; box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.45), 0 0 0 2px #1c1d21, 0 0 10px 1px rgba(220, 228, 240, 0.35); }
+.ch { margin: 0 8px 8px; border-radius: 12px; overflow: hidden; background: var(--pt-well-bg); box-shadow: var(--ob-press-sm); }
+.kn path[style*="stroke:var(--chart-line)"] { filter: drop-shadow(0 0 3px rgba(236, 238, 242, 0.45)); }
+.ch text { font-family: var(--ob-mono) !important; } /* axis labels in mono, as on the dashboard charts */
+
+/* holding card and side boxes: the side as an ember-style glowing filament on the left edge */
+.pc, .sc { position: relative; border-left: 0; padding-left: 13px; }
+.pc::before, .sc::before {
+  content: ""; position: absolute; left: 0; top: 16px; bottom: 16px; width: 3px; border-radius: 0 3px 3px 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--down-solid) 60%, #fff), var(--down-solid));
+  box-shadow: 0 0 8px 1px color-mix(in srgb, var(--down-solid) 80%, transparent), 0 0 18px 3px color-mix(in srgb, var(--down-solid) 28%, transparent);
+}
+:is(.pc.s-up, .sc:not(.s-down))::before {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--up-solid) 60%, #fff), var(--up-solid));
+  box-shadow: 0 0 8px 1px color-mix(in srgb, var(--up-solid) 80%, transparent), 0 0 18px 3px color-mix(in srgb, var(--up-solid) 28%, transparent);
+}
+.sc.sk-c::before { display: none; }
+.pc-n, .sb-c, .pc-ov { font-weight: 800; letter-spacing: -0.02em; }
+.pc-tc, .tgt-v { font-weight: 700; letter-spacing: -0.02em; }
+.pc-n.gain, .pc-ov .gain, .sb-r .gain { text-shadow: 0 0 14px rgba(52, 224, 161, 0.3); }
+.pc-n.loss, .pc-ov .loss, .sb-r .loss { text-shadow: 0 0 14px rgba(255, 90, 122, 0.35); }
+.pc-o { border-radius: 11px; background: var(--pt-well-bg); box-shadow: var(--ob-press-sm); }
+.tg .ib { border: 0; color: var(--text-1); }
+
+/* results log: pressed slots; wins and losses glow like the guardrail pills */
+.lgs { gap: 5px; }
+.lg { width: 15px; height: 11px; border-radius: 6px; background: linear-gradient(145deg, #151619, #1c1d21); box-shadow: var(--ob-press-sm); }
+.lg.win { background: var(--ob-gain-g); box-shadow: inset 1px 1px 0 rgba(220, 255, 240, 0.5), 0 0 9px rgba(52, 224, 161, 0.5); }
+.lg.loss { background: var(--ob-loss-g); box-shadow: inset 1px 1px 0 rgba(255, 220, 228, 0.45), 0 0 9px rgba(255, 90, 122, 0.55); }
+.lg.open { background: var(--ob-steel-g); box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.5), 0 0 9px rgba(220, 228, 240, 0.35); }
+.lg.live { outline: 1.5px solid var(--ob-ember); outline-offset: 2px; }
+
+/* the bet list: a pressed well, rows in mono like the dashboard table */
+/* panel.js fits floor((height - 20) / 28) rows: 26px rows leave room for the taller header, so the last row is never cut */
+.tape { --tape-row: 26px; margin-top: 6px; padding: 0 12px; border-radius: 16px; background: var(--pt-well-bg); box-shadow: var(--ob-press-sm); }
+.tape > .micro { height: 24px; }
+.tr { font-family: var(--ob-mono); font-size: 11.5px; letter-spacing: -0.03em; color: var(--text-1); }
+.tr + .tr, .tr + .more { border-top: 1px solid rgba(255, 255, 255, 0.045); }
+.tr-s, .tr .chip, .ac { font-family: var(--font-sans); letter-spacing: 0; }
+.tr-n .dot { width: 7px; height: 7px; }
+.tr-n .dot.gain { background: radial-gradient(circle at 35% 30%, #c9ffe9, #34e0a1 55%, #109a68); box-shadow: 0 0 5px 1px rgba(52, 224, 161, 0.7); }
+.tr-n .dot.loss { background: radial-gradient(circle at 35% 30%, #ffd6df, #ff6a88 55%, #c22e52); box-shadow: 0 0 5px 1px rgba(255, 90, 122, 0.7); }
+.chip, .tr .chip.ol, .ac {
+  border: 0; border-radius: 7px; font-weight: 700; color: var(--text-2);
+  background: linear-gradient(145deg, #303237, #26282c); box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.06), 1px 2px 4px rgba(0, 0, 0, 0.4);
+}
+.tr .chip { height: 19px; padding: 0 7px; }
+.ac { height: 16px; padding: 0 5px; }
+.chip.warn { color: var(--warn); background: linear-gradient(145deg, #3a3322, #2c2719); box-shadow: inset 0 0 0 1px rgba(255, 207, 77, 0.3), 0 0 12px -3px rgba(255, 194, 71, 0.4); }
+.more { font-family: var(--font-sans); }
+.more button { color: var(--text-2); text-decoration: underline dashed rgba(255, 255, 255, 0.28); text-underline-offset: 4px; }
+.more button:hover { background: none; color: var(--text-1); text-decoration-color: var(--ob-ember); }
+
+/* footer: feed LEDs glow */
+.ft { font-weight: 700; }
+.f-live .ic, .f-delayed .ic { filter: drop-shadow(0 0 3px rgba(52, 224, 161, 0.8)); }
+.f-stale .ic, .f-down .ic { filter: drop-shadow(0 0 3px rgba(255, 194, 71, 0.8)); }
+
+/* stop card, tooltip */
+.stopc { border: 0; border-radius: 18px; background: linear-gradient(145deg, #3a1a1e, #261115); box-shadow: inset 1px 1px 0 rgba(255, 170, 170, 0.12), 0 0 0 1px rgba(255, 75, 75, 0.35), 0 10px 28px -8px rgba(255, 60, 60, 0.45); }
+.st-b .btn.pri { color: #2a0e02; background: var(--ob-ember-g); box-shadow: inset 1px 1px 0 rgba(255, 235, 210, 0.55), 0 6px 18px -5px rgba(255, 98, 30, 0.7); }
+.st-c input { border: 0; border-radius: 11px; background: var(--pt-well-bg); box-shadow: var(--ob-press-sm); font-family: var(--ob-mono); }
+.tip { border: 0; border-radius: 11px; background: var(--ob-surf); box-shadow: var(--ob-raise-md); }

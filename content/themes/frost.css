@@ -1,0 +1,119 @@
+/* Panel in Frost: light soft-UI after dashboard/themes/frost.css. content/panel.js loads it into the panel's shadow
+   root after panel.css and dashboard/themes/frost.css (whose tokens, incl. --fr-*, it uses), only while Frost is on. Raised = white top-left light + blue-grey shadow;
+   sunken wells hold the chart, the outcomes, the meter and the bet list; lit things are gradient beads with a glow. */
+
+:host {
+  --pt-raise: -4px -4px 10px var(--fr-sl), 5px 6px 13px var(--fr-sd), inset 1px 1px 0 rgba(255, 255, 255, 0.75);
+  --pt-well: inset 3px 3px 7px rgba(130, 152, 194, 0.42), inset -3px -3px 7px rgba(255, 255, 255, 0.85);
+}
+
+.pmh {
+  color-scheme: light;
+  background:
+    radial-gradient(420px 340px at 0% -6%, rgba(255, 255, 255, 0.9), transparent 70%),
+    radial-gradient(520px 620px at 110% 40%, rgba(188, 208, 244, 0.35), transparent 70%),
+    radial-gradient(420px 360px at 30% 108%, rgba(255, 255, 255, 0.55), transparent 70%),
+    linear-gradient(160deg, #e8eff9 0%, #dfe7f4 48%, #d6e0f0 100%);
+}
+.pmh[data-dock="embedded"] { border-radius: 26px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6), 0 14px 34px rgba(20, 30, 60, 0.35); }
+.in { --pad-x: 12px; }
+.micro:not(.warn, .up, .down, .gain, .loss) { color: var(--fr-label); }
+.micro { letter-spacing: 0.14em; }
+
+/* header: the series in ink, icon buttons as small raised discs */
+.hd { height: 48px; }
+.hd-m { font-size: 16px; font-weight: var(--fw-medium); color: var(--fr-ink); }
+.ib { border-radius: 50%; color: var(--text-2); background: var(--fr-surf-btn); box-shadow: var(--fr-raise-xs); }
+.ib:hover { color: var(--fr-ink); background: linear-gradient(145deg, #f8fafe, #e6edf7); }
+.ib:active { background: var(--fr-well); box-shadow: var(--fr-press-xs); }
+.hd .ib + .ib { margin-left: 6px; }
+.pick, .btn { border: 0; border-radius: var(--r-pill); background: var(--fr-surf-btn); box-shadow: var(--fr-raise-xs); color: var(--text-1); }
+.pick:hover, .pick[aria-expanded="true"], .btn:hover { background: linear-gradient(145deg, #f8fafe, #e6edf7); }
+.btn:active { box-shadow: var(--fr-press-sm); }
+.txt:hover { background: rgba(255, 255, 255, 0.55); }
+.menu { border: 0; border-radius: 16px; background: var(--fr-surf); box-shadow: var(--fr-raise-sm); }
+.menu button { border-radius: 10px; }
+.menu button[aria-checked="true"] { background: var(--fr-well); box-shadow: var(--fr-press-xs); color: var(--fr-ink); }
+
+/* verdict: a raised pill; caution rings it amber, warning is peach, stop is rose */
+.vd { height: 40px; margin: 2px var(--pad-x) 6px; border-radius: 20px; padding: 0 14px 0 12px; }
+.vd.t-calm, .vd.t-info, .vd.t-break, .vd.t-stale, .vd.t-caution { background: var(--fr-surf-btn); box-shadow: var(--fr-raise-xs); }
+.vd.t-calm .v-ic, .vd.t-info .v-ic, .vd.t-break .v-ic { color: #6a5cf0; filter: drop-shadow(0 0 4px rgba(141, 107, 255, 0.7)); }
+.vd.t-caution { box-shadow: var(--fr-raise-xs), inset 0 0 0 1.5px rgba(242, 160, 90, 0.75); }
+.vd.t-warning {
+  color: #6b3203; background: linear-gradient(135deg, #ffe8d4, #ffd3ad);
+  box-shadow: 0 6px 16px rgba(255, 150, 80, 0.4), -3px -3px 8px rgba(255, 255, 255, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+.vd.t-stop {
+  color: #7f1229; background: linear-gradient(135deg, #ffe0e5, #ffc8d0);
+  box-shadow: 0 6px 16px rgba(255, 100, 125, 0.4), -3px -3px 8px rgba(255, 255, 255, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+.vd.t-stop .v-note { color: #7f1229; }
+
+/* cards: frosted raised slabs (body padding leaves room for the soft shadow) */
+.bd { gap: 14px; padding-top: 8px; padding-bottom: 14px; }
+.card { background: var(--fr-surf); box-shadow: var(--pt-raise); }
+
+/* Now card: light hero figures, a sunken meter with a white knob, the chart in a pressed well */
+.h-val { font-weight: 400; letter-spacing: -0.01em; }
+.h-cd { font-weight: var(--fw-medium); color: var(--fr-ink); }
+.mtr-t { top: 1px; height: 8px; border-radius: var(--r-pill); background: var(--fr-track); box-shadow: inset 1px 1px 2px rgba(130, 152, 194, 0.55), inset -1px -1px 2px rgba(255, 255, 255, 0.95); }
+.mtr-f { top: 3px; height: 4px; border-radius: var(--r-pill); }
+.mtr-s { background: rgba(130, 152, 194, 0.55); }
+.mtr-c { top: -1px; height: 12px; width: 2px; margin-left: -1px; border-radius: 1px; background: #6f80a6; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85); }
+.mtr-m { top: -2px; width: 14px; height: 14px; margin-left: -7px; box-shadow: 0 0 0 3px #fff, 2px 3px 7px rgba(110, 132, 176, 0.6); }
+.ch { margin: 0 8px 8px; border-radius: 14px; overflow: hidden; background: var(--fr-well); box-shadow: var(--pt-well); }
+.kn path[style*="stroke:var(--chart-line)"] { filter: drop-shadow(0 1px 2px rgba(31, 43, 69, 0.25)); }
+
+/* holding card and side boxes: the side shows as a lit gradient bead down the left edge */
+.pc, .sc { position: relative; border-left: 0; padding-left: 14px; }
+.pc::before, .sc::before {
+  content: ""; position: absolute; left: 5px; top: 14px; bottom: 14px; width: 3px; border-radius: 3px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--down-solid) 70%, #fff), var(--down-solid));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--down-solid) 70%, transparent);
+}
+:is(.pc.s-up, .sc:not(.s-down))::before {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--up-solid) 70%, #fff), var(--up-solid));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--up-solid) 70%, transparent);
+}
+.sc.sk-c::before { display: none; }
+.pc-n, .sb-c, .pc-tc { font-weight: var(--fw-medium); }
+.pc-o { border-radius: 12px; background: var(--fr-well); box-shadow: var(--fr-press-xs); }
+.tg .ib { border: 0; color: var(--fr-ink); }
+.tgt-v { font-weight: var(--fw-medium); }
+
+/* results log: sunken sockets; wins and losses light up as glowing beads */
+.lgs { gap: 6px; }
+.lg { width: 14px; height: 14px; border-radius: 50%; background: var(--fr-track); box-shadow: var(--fr-press-xs); }
+.lg.win { background: var(--fr-teal); box-shadow: 0 0 7px rgba(25, 184, 166, 0.75), inset 0 1px 1px rgba(255, 255, 255, 0.6); }
+.lg.loss { background: var(--fr-rose); box-shadow: var(--fr-glow-rose), inset 0 1px 1px rgba(255, 255, 255, 0.6); }
+.lg.open { background: var(--fr-violet); box-shadow: var(--fr-glow-violet), inset 0 1px 1px rgba(255, 255, 255, 0.6); }
+.lg.live { outline: 1.5px solid #6f80a6; outline-offset: 2px; }
+
+/* the bet list sits in a sunken well, rows split by an etched line */
+/* panel.js fits floor((height - 20) / 28) rows: 26px rows leave room for the taller header, so the last row is never cut */
+.tape { --tape-row: 26px; margin-top: 6px; padding: 0 12px; border-radius: 18px; background: var(--fr-well); box-shadow: var(--pt-well); }
+.tape > .micro { height: 24px; }
+.tr { color: var(--text-1); }
+.tr + .tr, .tr + .more { border-top: 1px solid rgba(130, 152, 194, 0.22); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55); }
+.tr-n .dot { width: 7px; height: 7px; }
+.tr-n .dot.gain { background: var(--fr-teal); box-shadow: 0 0 5px rgba(25, 184, 166, 0.85); }
+.tr-n .dot.loss { background: var(--fr-rose); box-shadow: var(--fr-glow-rose); }
+.chip, .tr .chip.ol, .ac {
+  border: 0; border-radius: var(--r-pill); color: var(--text-2); background: var(--fr-surf-btn);
+  box-shadow: -1px -1px 3px rgba(255, 255, 255, 0.9), 1px 2px 4px rgba(130, 152, 194, 0.45);
+}
+.tr .chip { height: 18px; padding: 0 8px; }
+.ac { height: 16px; padding: 0 6px; }
+.chip.warn { color: #6b3203; background: linear-gradient(135deg, #ffe9d6, #ffd4b0); box-shadow: 0 3px 8px rgba(255, 150, 80, 0.32), -2px -2px 5px rgba(255, 255, 255, 0.85); }
+.more button { height: 26px; margin-left: 2px; padding: 0 8px 0 12px; border-radius: var(--r-pill); color: var(--fr-ink); background: var(--fr-surf-btn); box-shadow: var(--fr-raise-xs); }
+.more button:hover { background: linear-gradient(145deg, #f8fafe, #e6edf7); }
+
+/* footer: the live feed is a lit blue bead */
+.f-live .ic, .f-delayed .ic { color: #3f74e8; filter: drop-shadow(0 0 3px rgba(79, 170, 240, 0.9)); }
+
+/* stop card, scrims, tooltip */
+.stopc { border: 0; border-radius: 20px; background: linear-gradient(135deg, #ffe0e5, #ffc8d0); box-shadow: 0 6px 16px rgba(255, 100, 125, 0.35), -3px -3px 8px rgba(255, 255, 255, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.75); }
+.st-b .btn.pri { color: #fff; background: var(--fr-cta); box-shadow: 0 7px 18px rgba(58, 130, 236, 0.45), -4px -4px 10px rgba(255, 255, 255, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.4); }
+.st-c input { border: 0; border-radius: 12px; box-shadow: var(--fr-press-xs); }
+.tip { border: 0; border-radius: 12px; background: var(--bg-4); box-shadow: var(--fr-raise-sm); }

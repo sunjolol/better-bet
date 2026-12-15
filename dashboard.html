@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>BetterBet</title>
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="icons/32.png">
+  <link rel="stylesheet" href="ui/tokens.css">
+  <link rel="stylesheet" href="dashboard/dashboard.css">
+  <link rel="stylesheet" href="dashboard/fonts.css">
+  <!-- themes: each is scoped to :root[data-theme=…], so only the active one matches; classic = dashboard.css alone -->
+  <link rel="stylesheet" href="dashboard/themes/frost.css">
+  <link rel="stylesheet" href="dashboard/themes/obsidian.css">
+  <link rel="stylesheet" href="dashboard/themes/instrument.css">
+  <script src="dashboard/theme-boot.js"></script>
+  <script src="ui/format.js"></script>
+  <script src="ui/icons.js"></script>
+  <script src="content/chart.js"></script>
+  <script src="content/panel.js"></script>
+  <script type="module" src="dashboard/app.js"></script>
+</head>
+<body>
+  <!-- shared SVG gradients for charts (fill/stroke: url(#g-…)); stop colors come from --g-*-a/b, flat by default.
+       objectBoundingBox units: never use them on perfectly straight lines (a zero-height box draws nothing). -->
+  <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="g-gain" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="gs-gain-a"/><stop offset="1" class="gs-gain-b"/></linearGradient>
+      <linearGradient id="g-loss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="gs-loss-a"/><stop offset="1" class="gs-loss-b"/></linearGradient>
+      <linearGradient id="g-fee" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="gs-fee-a"/><stop offset="1" class="gs-fee-b"/></linearGradient>
+      <linearGradient id="g-count" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="gs-count-a"/><stop offset="1" class="gs-count-b"/></linearGradient>
+      <linearGradient id="g-accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" class="gs-accent-a"/><stop offset="1" class="gs-accent-b"/></linearGradient>
+      <linearGradient id="g-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="gs-area-a"/><stop offset="1" class="gs-area-b"/></linearGradient>
+    </defs>
+  </svg>
+  <header class="topbar">
+    <div class="topbar-in">
+      <a class="brand" href="#today"><img src="icons/32.png" alt="">BetterBet</a>
+      <nav class="tabs" aria-label="Pages">
+        <a href="#today" data-page="today">Today</a>
+        <a href="#journal" data-page="journal">Journal</a>
+        <a href="#tilt" data-page="tilt">Tilt &amp; habits</a>
+        <a href="#costs" data-page="costs">Costs</a>
+        <a href="#lab" data-page="lab">Market lab</a>
+        <a href="#settings" data-page="settings">Settings</a>
+      </nav>
+      <div class="top-right" id="top-right"></div>
+    </div>
+  </header>
+  <main class="page">
+    <header class="page-head" id="page-head">
+      <h1 class="page-title" id="page-title"></h1>
+      <div class="page-tools" id="page-tools"></div>
+      <span class="page-tz" id="page-tz"></span>
+    </header>
+    <div class="grid" id="root"></div>
+  </main>
+</body>
+</html>

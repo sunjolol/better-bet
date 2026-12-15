@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "BetterBet",
+  "short_name": "BetterBet",
+  "version": "1.0.0",
+  "description": "Read-only cost and tilt companion for Polymarket US crypto up/down windows. It never places, changes or cancels orders.",
+  "minimum_chrome_version": "137",
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": {
+    "default_title": "BetterBet: open the dashboard",
+    "default_icon": { "16": "icons/16.png", "32": "icons/32.png" }
+  },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "options_ui": { "page": "dashboard.html", "open_in_tab": true },
+  "permissions": ["offscreen", "storage", "unlimitedStorage", "alarms", "notifications", "declarativeNetRequest", "scripting"],
+  "host_permissions": [
+    "https://polymarket.us/*",
+    "https://gateway.polymarket.us/*",
+    "https://api.polymarket.us/*",
+    "wss://api.polymarket.us/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["https://polymarket.us/*"],
+      "js": ["ui/format.js", "ui/icons.js", "content/chart.js", "content/ticket.js", "content/panel.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    { "resources": ["ui/tokens.css", "content/panel.css", "content/themes/*.css", "dashboard/themes/*.css", "dashboard/fonts.css", "fonts/*"], "matches": ["https://polymarket.us/*"] }
+  ]
+}

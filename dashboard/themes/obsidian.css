@@ -1,0 +1,825 @@
+/* obsidian theme: everything scoped under :root[data-theme="obsidian"] (the token block also under :host, for the panel). One charcoal material lit from the top-left
+   (raised cards, pressed wells), one ember accent for selection, static soft glows on money, fees and lit states.
+   Paint-only effects: no backdrop-filter, no animation, no large filters. --bg-* are the opaque colors text sits on. */
+
+:root[data-theme="obsidian"] {
+  background:
+    radial-gradient(1300px 820px at 16% 0%, rgba(80, 86, 96, 0.26), transparent 62%),
+    radial-gradient(1100px 900px at 92% 100%, rgba(0, 0, 0, 0.32), transparent 65%),
+    linear-gradient(165deg, #26292d 0%, #222428 38%, #1c1d20 75%, #18191b 100%) #1c1d20;
+  background-repeat: no-repeat;
+  min-height: 100%;
+  scrollbar-color: #3b3e45 #1b1c1f;
+}
+/* the tokens also go on :host: the docked panel loads the active theme's file into its shadow root (content/panel.js) */
+:root[data-theme="obsidian"],
+:host {
+  color-scheme: dark;
+
+  /* surfaces: --bg-* are the effective colors under text; gradients and shadows live in --ob-* */
+  --bg-0: #24262a;
+  --bg-1: #282a2f;
+  --bg-2: #1c1d21;
+  --bg-3: #17181b;
+  --bg-4: #33363c;
+  --scrim: rgba(12, 13, 15, 0.82);
+  --line-subtle: rgba(255, 255, 255, 0.05);
+  --line: rgba(255, 255, 255, 0.085);
+  --line-strong: rgba(255, 255, 255, 0.17);
+
+  --text-1: #eceef2;
+  --text-2: #b9bdc6;
+  --text-3: #969ba6;
+  --text-off: #6b7079;
+
+  --up-text: #5aa9ff;
+  --up-solid: #3d8fff;
+  --up-fill: #13284a;
+  --up-line: #1f4f8f;
+  --up-tint: rgba(90, 169, 255, 0.22);
+  --up-wash: rgba(90, 169, 255, 0.08);
+  --down-text: #f8b04c;
+  --down-solid: #f08c1e;
+  --down-fill: #33240c;
+  --down-line: #6b4714;
+  --down-tint: rgba(248, 176, 76, 0.22);
+  --down-wash: rgba(248, 176, 76, 0.08);
+
+  --gain: #34e0a1;
+  --gain-fill: #11301f;
+  --gain-line: #1f6b4b;
+  --loss: #ff6a88;
+  --loss-fill: #3a1624;
+  --loss-line: #7a2a44;
+
+  --warn: #ffcf4d;
+  --warn-fill: #33290f;
+  --warn-line: #6e5517;
+  --bad: #ff4b4b;
+  --bad-strong: #b42318;
+  --on-strong: #ffffff;
+  --bad-fill: #3b1219;
+  --bad-line: #8c333a;
+  --bad-text: #ffd1d9;
+  --info: #b9bdc6;
+  --feed-live: #34e0a1;
+  --feed-stale: #ffcf4d;
+  --feed-off: #7b808a;
+
+  --chart-line: #eceef2;
+  --chart-ref: #b3b7c0;
+  --chart-grid: rgba(255, 255, 255, 0.05);
+  --chart-fee: rgba(162, 158, 255, 0.5);
+  --chart-neg-hatch: transparent;
+  --chart-net: #f4f5f7;
+  --focus-color: #ffb37a;
+
+  --font-sans: "Manrope", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --r-xs: 4px;
+  --r-sm: 8px;
+  --r-md: 11px;
+  --r-lg: 16px;
+  --r-xl: 24px;
+  --topbar-h: 80px;
+  --dash-gutter: 26px;
+
+  /* theme hooks (dashboard.css) */
+  --heat-0: #303236;
+  --heat-loss: #bc1f4b;
+  --heat-gain: #00855a;
+  --heat-n: #3a75af;
+  --heat-text: #eceef2;
+  --heat-text-deep: #ffffff;
+  --heat-sel: #ff8a2a;
+  --tag-revenge: #ff4fd8;
+  --tag-afterLimit: #ffc53d;
+  --tag-afterStreak: #36c6f4;
+  --tag-late: #8f7dff;
+  --tag-fast: #ff8a2a;
+  --g-gain-a: #6cf5c3; --g-gain-b: #1f9e70;
+  --g-loss-a: #ff8aa1; --g-loss-b: #c73a5b;
+  --g-fee-a: #d2cfff; --g-fee-b: #7f79ea;
+  --g-count-a: #a3abb8; --g-count-b: #5a606b;
+  --g-accent-a: #ffb060; --g-accent-b: #f5481b;
+  --g-area-a: rgba(162, 158, 255, 0.22); --g-area-b: rgba(162, 158, 255, 0.04);
+  --lab-arc: #ff8a2a;
+  --lab-touch: linear-gradient(90deg, #7f93b4, #e2eaf7);
+
+  /* the material */
+  --ob-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  --ob-surf: linear-gradient(145deg, #2c2f34 0%, #282a2f 50%, #24262a 100%);
+  --ob-well: linear-gradient(145deg, #18191c, #1e2024);
+  --ob-well-c: #1a1b1f;
+  --ob-knob: linear-gradient(145deg, #35383e, #292b30);
+  --ob-knob-hi: linear-gradient(145deg, #3c3f46, #2e3036);
+  --ob-raise-lg: inset 1px 1px 0 rgba(255, 255, 255, 0.065), inset -1px -1px 0 rgba(0, 0, 0, 0.35), -12px -12px 30px rgba(255, 255, 255, 0.02), 16px 20px 40px rgba(0, 0, 0, 0.5);
+  --ob-raise-md: inset 1px 1px 0 rgba(255, 255, 255, 0.07), -6px -6px 16px rgba(255, 255, 255, 0.022), 9px 11px 22px rgba(0, 0, 0, 0.5);
+  --ob-raise-sm: inset 1px 1px 0 rgba(255, 255, 255, 0.075), -3px -3px 9px rgba(255, 255, 255, 0.022), 4px 6px 12px rgba(0, 0, 0, 0.45);
+  --ob-press: inset 6px 6px 14px rgba(0, 0, 0, 0.5), inset -4px -4px 10px rgba(255, 255, 255, 0.025);
+  --ob-press-sm: inset 2px 2px 5px rgba(0, 0, 0, 0.6), inset -2px -2px 4px rgba(255, 255, 255, 0.035);
+  --ob-lift: inset 1px 1px 0 rgba(255, 255, 255, 0.09), 3px 4px 9px rgba(0, 0, 0, 0.5), -1px -1px 3px rgba(255, 255, 255, 0.03);
+  --ob-ember: #ff8a2a;
+  --ob-ember-g: linear-gradient(150deg, #ffb060 0%, #ff7a2a 45%, #f5481b 100%);
+  --ob-ember-glow: 0 0 6px 1px rgba(255, 120, 40, 0.85);
+  --ob-fee: #a29eff;
+  --ob-fee-lt: #c6c3ff;
+  --ob-fee-g: linear-gradient(180deg, #d2cfff 0%, #a7a3ff 45%, #7f79ea 100%);
+  --ob-loss-g: linear-gradient(180deg, #ff7d97 0%, #f0476c 55%, #c92e55 100%);
+  --ob-gain-g: linear-gradient(180deg, #6cf5c3 0%, #2bd492 55%, #1f9e70 100%);
+  --ob-steel-g: linear-gradient(180deg, #eef1f6, #9ea6b3);
+}
+
+/* "Match Polymarket" sides: Up green, Down red (money colors are the same in both palettes) */
+:root[data-theme="obsidian"][data-palette="pm"],
+:root[data-theme="obsidian"] .set-prev[data-palette="pm"],
+:host [data-palette="pm"] {
+  --up-text: #3fd68a;
+  --up-solid: #2bb673;
+  --up-fill: #0f2b1e;
+  --up-line: #1b5a3c;
+  --up-tint: rgba(63, 214, 138, 0.22);
+  --up-wash: rgba(63, 214, 138, 0.08);
+  --down-text: #ff6b6b;
+  --down-solid: #f04848;
+  --down-fill: #3b1418;
+  --down-line: #7a2530;
+  --down-tint: rgba(255, 107, 107, 0.22);
+  --down-wash: rgba(255, 107, 107, 0.08);
+}
+
+/* ---------- page ---------- */
+:root[data-theme="obsidian"] body { background: transparent; font-size: 13.5px; }
+:root[data-theme="obsidian"] ::selection { background: rgba(255, 138, 42, 0.32); color: #fff; }
+:root[data-theme="obsidian"] .muted { color: var(--text-2); }
+:root[data-theme="obsidian"] .micro { font-size: 10.5px; font-weight: 700; letter-spacing: 0.09em; }
+
+/* ---------- top bar: a floating raised strip ---------- */
+/* padding, not a child margin: a collapsed margin left a 10px strip of page above the bar */
+:root[data-theme="obsidian"] .topbar { padding-top: 10px; border-bottom: 0; background: none; }
+/* the sticky band repeats the page's own top light, so it is invisible at rest and fades content out under the bar */
+:root[data-theme="obsidian"] .topbar::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; /* ends at the bar: sticky table heads sit right under it */
+  background: radial-gradient(1300px 820px at 16% 0%, rgba(80, 86, 96, 0.26), transparent 62%), linear-gradient(90deg, #26292d, #232529);
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 16px), transparent); mask-image: linear-gradient(#000 calc(100% - 16px), transparent);
+}
+:root[data-theme="obsidian"] .topbar-in {
+  width: calc(100% - 2 * var(--dash-pad)); max-width: calc(var(--dash-max) - 2 * var(--dash-pad));
+  height: 62px; margin: 0 auto; padding: 0 14px 0 12px; gap: 18px;
+  border-radius: 22px; background: var(--ob-surf); box-shadow: var(--ob-raise-lg);
+}
+:root[data-theme="obsidian"] .brand { gap: 12px; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+:root[data-theme="obsidian"] .brand img {
+  width: 40px; height: 40px; padding: 10px; border-radius: 13px;
+  background: linear-gradient(145deg, #26282d, #1c1d21); box-shadow: var(--ob-raise-sm);
+}
+:root[data-theme="obsidian"] .tabs { gap: 6px; }
+:root[data-theme="obsidian"] .tabs a {
+  position: relative; height: 38px; padding: 0 13px; border-radius: 12px;
+  color: var(--text-2); font-weight: 700; background: var(--ob-knob); box-shadow: var(--ob-raise-sm);
+}
+:root[data-theme="obsidian"] .tabs a:hover { color: var(--text-1); background: var(--ob-knob-hi); }
+:root[data-theme="obsidian"] .tabs a[aria-current="page"] { color: #fff; background: linear-gradient(145deg, #1b1c20, #222428); box-shadow: var(--ob-press-sm); }
+:root[data-theme="obsidian"] .tabs a[aria-current="page"]::after {
+  content: ""; position: absolute; left: 50%; bottom: 5px; width: 22px; height: 3px; margin-left: -11px; border-radius: 3px;
+  background: linear-gradient(90deg, #ff8a2a, #ff4a1c); box-shadow: 0 0 8px 1px rgba(255, 100, 30, 0.8), 0 0 18px 4px rgba(255, 90, 30, 0.28);
+}
+:root[data-theme="obsidian"] .top-right { gap: 14px; }
+:root[data-theme="obsidian"] .topbar .feeds {
+  gap: 14px; height: 40px; padding: 0 14px; border-radius: 13px;
+  background: linear-gradient(145deg, #1a1b1e, #202226); box-shadow: var(--ob-press-sm);
+}
+:root[data-theme="obsidian"] .feed { gap: 7px; font-size: 12px; font-weight: 700; color: var(--text-2); }
+:root[data-theme="obsidian"] .feed.off { color: var(--text-3); }
+:root[data-theme="obsidian"] .feed.stale, :root[data-theme="obsidian"] .feed.down { color: var(--warn); }
+/* feed LEDs: lit = a glowing bead, delayed = a lit ring, off = a hollow ring */
+:root[data-theme="obsidian"] .feed .dot {
+  width: 8px; height: 8px;
+  background: radial-gradient(circle at 35% 30%, #c9ffe9, #34e0a1 55%, #109a68);
+  box-shadow: 0 0 5px 1px rgba(52, 224, 161, 0.7), 0 0 12px 2px rgba(52, 224, 161, 0.25);
+}
+:root[data-theme="obsidian"] .feed.delayed .dot { background: none; border: 1.5px solid var(--feed-live); box-shadow: 0 0 6px rgba(52, 224, 161, 0.45); }
+:root[data-theme="obsidian"] .feed.stale .dot, :root[data-theme="obsidian"] .feed.down .dot {
+  background: radial-gradient(circle at 35% 30%, #fff1c7, #ffc247 55%, #c88a10);
+  box-shadow: 0 0 6px 1px rgba(255, 194, 71, 0.75), 0 0 14px 3px rgba(255, 194, 71, 0.25);
+}
+:root[data-theme="obsidian"] .feed.off .dot { background: none; border: 1.5px solid var(--feed-off); box-shadow: none; }
+
+/* verdict chip tiers: calm = raised neutral, caution = amber edge, warning = amber glow, stop = red glow */
+:root[data-theme="obsidian"] .verdict {
+  height: 40px; padding: 0 14px; border-radius: 13px; color: var(--text-1); font-weight: 700;
+  background: var(--ob-knob); box-shadow: var(--ob-raise-sm);
+}
+:root[data-theme="obsidian"] button.verdict:hover { background: var(--ob-knob-hi); color: #fff; }
+:root[data-theme="obsidian"] .verdict.tier-stale { color: var(--warn); }
+:root[data-theme="obsidian"] .verdict.tier-caution {
+  color: var(--warn); border-left: 0; border-radius: 13px; padding-left: 14px;
+  box-shadow: var(--ob-raise-sm), inset 0 0 0 1px rgba(255, 207, 77, 0.4); /* a thin amber ring; warning adds the tint and glow */
+}
+:root[data-theme="obsidian"] .verdict.tier-warning {
+  color: var(--warn); border: 0; background: linear-gradient(145deg, #3a3322, #2b2719);
+  box-shadow: inset 1px 1px 0 rgba(255, 230, 160, 0.1), inset 0 0 0 1px rgba(255, 207, 77, 0.32), 0 8px 22px -8px rgba(255, 194, 71, 0.55);
+}
+:root[data-theme="obsidian"] .verdict.tier-stop {
+  color: #fff; background: linear-gradient(145deg, #8a1c22, #5c1116);
+  box-shadow: inset 1px 1px 0 rgba(255, 170, 170, 0.22), 0 0 0 1px rgba(255, 75, 75, 0.4), 0 8px 26px -6px rgba(255, 60, 60, 0.6), 0 0 30px -8px rgba(255, 60, 60, 0.55);
+}
+:root[data-theme="obsidian"] .verdict .v-fig { font-family: var(--ob-mono); font-size: 12.5px; font-weight: 600; }
+:root[data-theme="obsidian"] .today-net { flex-direction: column; align-items: flex-end; gap: 0; line-height: 1.15; padding-left: 2px; }
+:root[data-theme="obsidian"] .today-net .lbl { font-size: 11px; font-weight: 700; color: var(--text-3); }
+:root[data-theme="obsidian"] .today-net .num { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+:root[data-theme="obsidian"] .today-net .num.loss { text-shadow: 0 0 14px rgba(255, 90, 122, 0.45); }
+:root[data-theme="obsidian"] .today-net .num.gain { text-shadow: 0 0 14px rgba(52, 224, 161, 0.4); }
+/* narrower windows: tighten the raised strip so the verdict text keeps its room */
+@media (max-width: 1599px) {
+  :root[data-theme="obsidian"] .topbar-in { gap: 12px; padding: 0 10px; }
+  :root[data-theme="obsidian"] .tabs { gap: 4px; }
+  :root[data-theme="obsidian"] .tabs a { padding: 0 10px; }
+  :root[data-theme="obsidian"] .top-right { gap: 10px; }
+  :root[data-theme="obsidian"] .topbar .feeds { gap: 10px; padding: 0 10px; }
+}
+/* the brand name stays in the markup for screen readers; only the logo tile shows */
+@media (max-width: 1499px) {
+  :root[data-theme="obsidian"] .brand { font-size: 0; gap: 0; }
+}
+
+/* ---------- page head ---------- */
+:root[data-theme="obsidian"] .page { padding-top: 28px; }
+:root[data-theme="obsidian"] .page-head { min-height: 44px; margin: 0 4px 24px; gap: 22px; }
+:root[data-theme="obsidian"] .page-title { font-size: 30px; line-height: 38px; font-weight: 700; letter-spacing: -0.025em; }
+:root[data-theme="obsidian"] .page-tz { font-size: 12.5px; font-weight: 600; }
+
+/* ---------- cards: raised charcoal ---------- */
+:root[data-theme="obsidian"] .card {
+  padding: 22px 24px; border: 0; border-radius: var(--r-xl);
+  background: var(--ob-surf); box-shadow: var(--ob-raise-lg);
+}
+:root[data-theme="obsidian"] .card-head { min-height: 34px; margin: -2px 0 18px; gap: 14px; }
+:root[data-theme="obsidian"] .card-head h2.micro,
+:root[data-theme="obsidian"] .kpi > h2.micro {
+  font-size: 15px; line-height: 20px; font-weight: 700; letter-spacing: -0.01em; text-transform: none; color: var(--text-1);
+}
+:root[data-theme="obsidian"] .kpi > h2.micro { font-size: 13px; color: var(--text-2); letter-spacing: 0; }
+:root[data-theme="obsidian"] .has-tip { text-decoration-color: rgba(255, 255, 255, 0.28); text-underline-offset: 4px; }
+:root[data-theme="obsidian"] .card-actions { gap: 14px; }
+:root[data-theme="obsidian"] .card-note { margin-top: 16px; color: var(--text-3); font-size: 12.5px; line-height: 18px; }
+:root[data-theme="obsidian"] .caption { font-size: 12.5px; font-weight: 600; }
+:root[data-theme="obsidian"] .sub-head.micro,
+:root[data-theme="obsidian"] .trio .micro,
+:root[data-theme="obsidian"] .gbar > .micro,
+:root[data-theme="obsidian"] .lab-res .micro,
+:root[data-theme="obsidian"] .lab-row .micro,
+:root[data-theme="obsidian"] .lab-sec > .micro {
+  font-size: 13px; line-height: 18px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--text-2);
+}
+:root[data-theme="obsidian"] .sub-head { margin: 22px 0 10px 2px; }
+:root[data-theme="obsidian"] .card.blank .empty { color: var(--text-2); }
+:root[data-theme="obsidian"] .empty { color: var(--text-2); }
+
+/* KPI tiles */
+:root[data-theme="obsidian"] .kpi { padding: 22px 24px 18px; }
+:root[data-theme="obsidian"] .kpi-value { margin-top: 12px; font-size: 36px; line-height: 40px; font-weight: 700; letter-spacing: -0.03em; }
+:root[data-theme="obsidian"] .kpi-value.loss, :root[data-theme="obsidian"] .big.loss { text-shadow: 0 0 18px rgba(255, 90, 122, 0.32); }
+:root[data-theme="obsidian"] .kpi-value.gain, :root[data-theme="obsidian"] .big.gain { text-shadow: 0 0 18px rgba(52, 224, 161, 0.28); }
+:root[data-theme="obsidian"] .kpi-sub { margin-top: 4px; font-size: 12.5px; color: var(--text-3); }
+:root[data-theme="obsidian"] .kpi-strip {
+  height: auto; margin-top: 16px; padding: 9px 12px; border-radius: 14px;
+  background: linear-gradient(145deg, #17181b, #1d1f23); box-shadow: var(--ob-press-sm);
+}
+:root[data-theme="obsidian"] .kpi-cap { margin: 8px 4px 0; font-size: 11px; line-height: 14px; font-weight: 600; }
+:root[data-theme="obsidian"] .kpi-foot { font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+:root[data-theme="obsidian"] .rules > div { height: 32px; border-bottom: 1px solid var(--line-subtle); }
+:root[data-theme="obsidian"] .rules > div:last-child { border-bottom: 0; }
+:root[data-theme="obsidian"] .big { font-size: 36px; line-height: 42px; font-weight: 700; letter-spacing: -0.03em; }
+:root[data-theme="obsidian"] .unit { color: inherit; opacity: 0.72; }
+
+/* ---------- controls ---------- */
+:root[data-theme="obsidian"] .btn {
+  height: 34px; padding: 0 14px; border: 0; border-radius: 11px; color: var(--text-1); font-weight: 700;
+  background: var(--ob-knob); box-shadow: var(--ob-raise-sm);
+}
+:root[data-theme="obsidian"] .btn:hover { background: var(--ob-knob-hi); }
+:root[data-theme="obsidian"] .btn:active { background: #1f2125; box-shadow: var(--ob-press-sm); }
+:root[data-theme="obsidian"] .btn:disabled { color: var(--text-off); background: linear-gradient(145deg, #1d1e22, #222428); box-shadow: var(--ob-press-sm); }
+:root[data-theme="obsidian"] .btn.primary {
+  color: #2a0e02; background: var(--ob-ember-g);
+  box-shadow: inset 1px 1px 0 rgba(255, 235, 210, 0.55), inset -1px -2px 3px rgba(150, 30, 0, 0.35), 0 6px 18px -5px rgba(255, 98, 30, 0.7), 0 0 24px -8px rgba(255, 98, 30, 0.55);
+}
+:root[data-theme="obsidian"] .btn.primary:hover { background: linear-gradient(150deg, #ffc07a 0%, #ff8a3a 45%, #ff5a26 100%); }
+:root[data-theme="obsidian"] .btn.primary:disabled { color: var(--text-off); background: linear-gradient(145deg, #1d1e22, #222428); box-shadow: var(--ob-press-sm); }
+:root[data-theme="obsidian"] .btn.ghost { background: transparent; box-shadow: none; color: var(--text-2); }
+:root[data-theme="obsidian"] .btn.ghost:hover { background: var(--ob-knob); box-shadow: var(--ob-raise-sm); color: var(--text-1); }
+:root[data-theme="obsidian"] .btn.icon-only { width: 36px; height: 36px; border-radius: 50%; }
+:root[data-theme="obsidian"] .btn.sm { height: 30px; padding: 0 12px; border-radius: 10px; font-size: 12.5px; }
+:root[data-theme="obsidian"] .btn.link {
+  height: auto; padding: 0 0 1px; border-radius: 0; background: none; box-shadow: none; color: var(--text-2); font-weight: 600;
+  text-decoration: underline dashed rgba(255, 255, 255, 0.28); text-underline-offset: 4px;
+}
+:root[data-theme="obsidian"] .btn.link:hover { color: var(--text-1); text-decoration-color: var(--ob-ember); }
+:root[data-theme="obsidian"] .btn.link:disabled { color: var(--text-off); background: none; box-shadow: none; }
+
+/* tags: small raised pebbles; warning tags carry an amber tint and glow */
+:root[data-theme="obsidian"] .chip {
+  height: 23px; padding: 0 9px; gap: 5px; border-radius: 8px; font-size: 11.5px; font-weight: 700; color: var(--text-2);
+  background: linear-gradient(145deg, #303237, #26282c); box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.06), 1px 2px 4px rgba(0, 0, 0, 0.4);
+}
+:root[data-theme="obsidian"] .chip.warn {
+  padding: 0 9px 0 8px; color: var(--warn); background: linear-gradient(145deg, #3a3322, #2c2719);
+  box-shadow: inset 0 0 0 1px rgba(255, 207, 77, 0.3), 0 0 12px -3px rgba(255, 194, 71, 0.4);
+}
+:root[data-theme="obsidian"] .chip.warn::before { width: 5px; height: 5px; box-shadow: 0 0 5px 1px rgba(255, 194, 71, 0.8); }
+:root[data-theme="obsidian"] .chip.outline { background: transparent; border: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); }
+:root[data-theme="obsidian"] .chips { gap: 5px; }
+
+/* segmented control: a pressed track; the chosen option lifts out with an ember bead */
+:root[data-theme="obsidian"] .seg {
+  gap: 3px; padding: 4px; border: 0; border-radius: 14px;
+  background: linear-gradient(145deg, #191a1d, #202226); box-shadow: var(--ob-press-sm);
+}
+:root[data-theme="obsidian"] .seg button {
+  display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border-radius: 10px;
+  color: var(--text-3); font-size: 12.5px; font-weight: 700;
+}
+:root[data-theme="obsidian"] .seg button:hover { background: transparent; color: var(--text-1); }
+:root[data-theme="obsidian"] .seg button[aria-pressed="true"] { color: var(--text-1); background: var(--ob-knob); box-shadow: var(--ob-lift); }
+:root[data-theme="obsidian"] .seg button[aria-pressed="true"]::before {
+  content: ""; width: 5px; height: 5px; flex: none; border-radius: 50%; background: var(--ob-ember); box-shadow: var(--ob-ember-glow);
+}
+
+/* switch: a pressed housing; the rocker lifts out and lights ember when on */
+:root[data-theme="obsidian"] .switch {
+  width: 50px; height: 28px; border: 0; border-radius: 10px;
+  background: linear-gradient(145deg, #151619, #1d1e22); box-shadow: var(--ob-press-sm);
+}
+:root[data-theme="obsidian"] .switch .knob {
+  top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 7px;
+  background: linear-gradient(145deg, #3a3d43, #2a2c31); box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.1), 2px 3px 6px rgba(0, 0, 0, 0.6);
+}
+:root[data-theme="obsidian"] .switch[aria-checked="true"] { background: linear-gradient(145deg, #151619, #1d1e22); }
+:root[data-theme="obsidian"] .switch[aria-checked="true"] .knob {
+  transform: translateX(22px);
+  background: radial-gradient(70% 55% at 34% 26%, rgba(255, 228, 206, 0.6), transparent 60%), linear-gradient(145deg, #ff8a4a, #ff4a1c 55%, #cf2f0c);
+  box-shadow: inset 1px 1px 0 rgba(255, 225, 210, 0.55), inset -1px -2px 3px rgba(110, 10, 0, 0.45), 0 0 10px 2px rgba(255, 80, 30, 0.5), 0 0 22px 5px rgba(255, 80, 30, 0.18);
+}
+:root[data-theme="obsidian"] .switch:disabled { opacity: 0.5; cursor: default; }
+:root[data-theme="obsidian"] .switch-state { font-size: 10.5px; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; color: var(--text-3); }
+
+/* inputs and selects: pressed into the material */
+:root[data-theme="obsidian"] select.sel,
+:root[data-theme="obsidian"] .set-in,
+:root[data-theme="obsidian"] .stopcard input {
+  height: 38px; border: 1px solid transparent; border-radius: 11px; color: var(--text-1); font-weight: 600;
+  background: linear-gradient(145deg, #17181b, #1e1f23); box-shadow: var(--ob-press-sm);
+}
+:root[data-theme="obsidian"] select.sel { padding: 0 10px 0 12px; min-width: 140px; }
+:root[data-theme="obsidian"] select.sel:hover, :root[data-theme="obsidian"] .set-in:hover { border-color: rgba(255, 255, 255, 0.08); }
+:root[data-theme="obsidian"] .set-in.num { font-family: var(--ob-mono); font-size: 14px; }
+:root[data-theme="obsidian"] .set-in.err, :root[data-theme="obsidian"] .stopcard input[aria-invalid="true"] { border-color: var(--warn); }
+:root[data-theme="obsidian"] select.sel option { background: #26282c; color: var(--text-1); }
+
+/* ---------- guardrails ---------- */
+:root[data-theme="obsidian"] .gbars { gap: 18px; }
+:root[data-theme="obsidian"] .gbar { gap: 14px; }
+:root[data-theme="obsidian"] .gbar .val { font-size: 12.5px; font-weight: 700; }
+:root[data-theme="obsidian"] .gbar .val .dim { font-weight: 500; }
+:root[data-theme="obsidian"] .bullet {
+  height: 16px; padding: 4px; border-radius: 9px;
+  background: linear-gradient(145deg, #151619, #1c1d21); box-shadow: var(--ob-press-sm);
+}
+:root[data-theme="obsidian"] .bullet .fill { border-radius: 5px; background: var(--ob-steel-g); box-shadow: 0 0 9px rgba(220, 228, 240, 0.3); }
+:root[data-theme="obsidian"] .bullet.warning .fill { background: linear-gradient(180deg, #ffe08a, #f0a91c); box-shadow: 0 0 12px rgba(255, 194, 71, 0.55); }
+:root[data-theme="obsidian"] .bullet.stop .fill { background: linear-gradient(180deg, #ff8a8a, #e02424); box-shadow: 0 0 12px rgba(255, 75, 75, 0.6); }
+:root[data-theme="obsidian"] .bullet .tick { top: -2px; bottom: -2px; width: 2px; border-radius: 1px; background: rgba(255, 255, 255, 0.3); }
+:root[data-theme="obsidian"] .pips { gap: 6px; }
+:root[data-theme="obsidian"] .pips span {
+  width: 24px; height: 14px; border: 0; border-radius: 7px;
+  background: linear-gradient(145deg, #151619, #1c1d21); box-shadow: var(--ob-press-sm);
+}
+:root[data-theme="obsidian"] .pips span.on { background: var(--ob-steel-g); box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.5), 0 0 9px rgba(220, 228, 240, 0.35); }
+:root[data-theme="obsidian"] .pips.warning span.on { background: linear-gradient(180deg, #ffe08a, #f0a91c); box-shadow: inset 1px 1px 0 rgba(255, 245, 210, 0.5), 0 0 10px rgba(255, 194, 71, 0.6); }
+:root[data-theme="obsidian"] .pips.stop span.on { background: linear-gradient(180deg, #ff8a8a, #e02424); box-shadow: inset 1px 1px 0 rgba(255, 220, 220, 0.45), 0 0 10px rgba(255, 75, 75, 0.65); }
+:root[data-theme="obsidian"] .events {
+  padding: 4px 12px; border-radius: 16px; max-height: 214px;
+  background: var(--ob-well); box-shadow: var(--ob-press-sm);
+}
+:root[data-theme="obsidian"] .events li { height: 38px; grid-template-columns: 56px 16px minmax(0, 1fr); border-bottom: 1px solid var(--line-subtle); }
+:root[data-theme="obsidian"] .events li:last-child { border-bottom: 0; }
+:root[data-theme="obsidian"] .events .t { font-family: var(--ob-mono); font-size: 11.5px; }
+:root[data-theme="obsidian"] .events .x { color: var(--text-1); }
+:root[data-theme="obsidian"] .t-warning, :root[data-theme="obsidian"] .t-caution { color: var(--warn); }
+:root[data-theme="obsidian"] .t-stop { color: #ff6b6b; }
+:root[data-theme="obsidian"] .facts { gap: 14px; }
+
+/* Stop card */
+:root[data-theme="obsidian"] .stopcard {
+  border: 0; border-radius: 18px; padding: 18px;
+  background: linear-gradient(145deg, #4a161b, #321014);
+  box-shadow: inset 1px 1px 0 rgba(255, 160, 160, 0.15), inset 0 0 0 1px rgba(255, 75, 75, 0.35), 0 10px 30px -10px rgba(255, 60, 60, 0.5);
+}
+:root[data-theme="obsidian"] .stopcard .headline .ic { color: #ff6b6b; }
+:root[data-theme="obsidian"] .stopcard .btn.link { box-shadow: none; }
+
+/* ---------- tables: one pressed well ---------- */
+:root[data-theme="obsidian"] .tbl-wrap,
+:root[data-theme="obsidian"] .drawer .tbl-wrap {
+  margin: 0; padding: 4px 6px; border-radius: 18px; background: var(--ob-well); box-shadow: var(--ob-press);
+}
+:root[data-theme="obsidian"] .tbl th {
+  height: 40px; padding: 0 14px; background: var(--ob-well-c); border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 10.5px; font-weight: 800; letter-spacing: 0.09em; color: var(--text-3);
+}
+:root[data-theme="obsidian"] .tbl th:first-child { border-top-left-radius: 14px; }
+:root[data-theme="obsidian"] .tbl th:last-child { border-top-right-radius: 14px; }
+:root[data-theme="obsidian"] .tbl td { height: 38px; padding: 0 14px; border-bottom: 1px solid rgba(255, 255, 255, 0.045); }
+:root[data-theme="obsidian"] .tbl th:first-child, :root[data-theme="obsidian"] .tbl td:first-child,
+:root[data-theme="obsidian"] .drawer .tbl th:first-child, :root[data-theme="obsidian"] .drawer .tbl td:first-child { padding-left: 14px; }
+:root[data-theme="obsidian"] .tbl th:last-child, :root[data-theme="obsidian"] .tbl td:last-child,
+:root[data-theme="obsidian"] .drawer .tbl th:last-child, :root[data-theme="obsidian"] .drawer .tbl td:last-child { padding-right: 14px; }
+:root[data-theme="obsidian"] .tbl td.num, :root[data-theme="obsidian"] .tbl td > .num { font-family: var(--ob-mono); font-size: 12.5px; }
+:root[data-theme="obsidian"] .tbl td.dim { color: var(--text-2); }
+:root[data-theme="obsidian"] .tbl tbody tr:hover td { background: rgba(255, 255, 255, 0.03); }
+:root[data-theme="obsidian"] .tbl tbody tr[aria-selected="true"] td { background: rgba(255, 138, 42, 0.08); }
+:root[data-theme="obsidian"] .tbl tbody tr[aria-selected="true"] td:first-child { box-shadow: inset 3px 0 0 var(--ob-ember); }
+:root[data-theme="obsidian"] .tbl tr.click:focus-visible { outline: 2px solid var(--focus-color); outline-offset: -2px; }
+:root[data-theme="obsidian"] .th-sort:hover { color: var(--text-1); }
+
+/* ---------- drawer: a floating raised sheet ---------- */
+:root[data-theme="obsidian"] .drawer {
+  top: calc(var(--topbar-h) + 6px); right: 16px; bottom: 16px; border: 0; border-radius: 26px; padding: 24px 26px 32px;
+  background: var(--ob-surf); box-shadow: var(--ob-raise-lg), -24px 0 60px rgba(0, 0, 0, 0.5);
+}
+:root[data-theme="obsidian"] .drawer-wrap .scrim { opacity: 1; }
+:root[data-theme="obsidian"] .drawer-title .t1 { font-size: 20px; line-height: 26px; font-weight: 700; letter-spacing: -0.015em; }
+:root[data-theme="obsidian"] .drawer-title .t2 { font-weight: 700; }
+:root[data-theme="obsidian"] .entry-line { margin-top: 4px; }
+
+/* ---------- journal ---------- */
+:root[data-theme="obsidian"] #root > .filters {
+  padding: 18px 24px; gap: 16px 30px; border-radius: var(--r-xl); background: var(--ob-surf); box-shadow: var(--ob-raise-lg);
+}
+:root[data-theme="obsidian"] .filter { gap: 12px; }
+:root[data-theme="obsidian"] .summary { gap: 28px; align-items: center; }
+:root[data-theme="obsidian"] .trio > div { padding: 0 28px; border-left: 1px solid var(--line); }
+:root[data-theme="obsidian"] .trio > div:first-child { padding-left: 0; border-left: 0; }
+:root[data-theme="obsidian"] .trio .val { margin-top: 6px; font-size: 26px; line-height: 30px; font-weight: 700; letter-spacing: -0.02em; }
+:root[data-theme="obsidian"] .trio.lead > div:last-child .val { font-size: 34px; line-height: 38px; letter-spacing: -0.025em; }
+:root[data-theme="obsidian"] .trio .val.loss { text-shadow: 0 0 16px rgba(255, 90, 122, 0.3); }
+:root[data-theme="obsidian"] .trio .val.gain { text-shadow: 0 0 16px rgba(52, 224, 161, 0.26); }
+:root[data-theme="obsidian"] .summary .facts-line { font-size: 13px; font-weight: 600; }
+:root[data-theme="obsidian"] .summary .exports { gap: 10px; }
+:root[data-theme="obsidian"] .curve-totals { margin: 2px 0 18px; }
+
+/* before-fees vs fees proportion bar (Costs headline): a pressed track holding two lit capsules */
+:root[data-theme="obsidian"] .stack {
+  height: 34px; margin-top: 22px; padding: 6px; gap: 5px; border-radius: 17px;
+  background: linear-gradient(145deg, #151619, #1c1d21); box-shadow: var(--ob-press-sm);
+}
+:root[data-theme="obsidian"] .stack > span { border-radius: 11px; min-width: 8px; }
+:root[data-theme="obsidian"] .stack > .fill-loss { background: var(--ob-loss-g); box-shadow: inset 0 1px 0 rgba(255, 220, 228, 0.4), 0 0 10px rgba(255, 90, 122, 0.45); }
+:root[data-theme="obsidian"] .stack > .fill-gain { background: var(--ob-gain-g); box-shadow: inset 0 1px 0 rgba(220, 255, 240, 0.45), 0 0 10px rgba(52, 224, 161, 0.4); }
+:root[data-theme="obsidian"] .stack > .fee-hatch { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -2px 4px rgba(60, 50, 170, 0.3), 0 0 12px 1px rgba(150, 145, 255, 0.5); }
+:root[data-theme="obsidian"] .stack b {
+  margin-left: 6px; padding: 1px 7px; border-radius: 7px; background: #17181b; color: var(--text-1);
+  font-size: 11px; line-height: 15px; font-weight: 700;
+}
+/* fees: the lavender family everywhere (bars, strips, legend swatches), never a hatch */
+:root[data-theme="obsidian"] .fee-hatch { background-image: var(--ob-fee-g); }
+:root[data-theme="obsidian"] .fill-gain { background-color: transparent; background-image: var(--ob-gain-g); }
+:root[data-theme="obsidian"] .fill-loss { background-color: transparent; background-image: var(--ob-loss-g); }
+:root[data-theme="obsidian"] .hero-line { font-size: 38px; line-height: 46px; font-weight: 700; letter-spacing: -0.03em; }
+:root[data-theme="obsidian"] .hero-fee { color: var(--ob-fee-lt); }
+:root[data-theme="obsidian"] .hero-x { color: var(--ob-fee); text-shadow: 0 0 18px rgba(150, 145, 255, 0.7), 0 0 42px rgba(150, 145, 255, 0.35); }
+
+/* ---------- tilt ---------- */
+:root[data-theme="obsidian"] .tagbars > * { height: 40px; }
+:root[data-theme="obsidian"] .tagbars .th { height: 30px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.09em; }
+:root[data-theme="obsidian"] .tagbars .lbl { font-weight: 700; }
+:root[data-theme="obsidian"] .tagbars .num { font-family: var(--ob-mono); font-size: 12.5px; }
+:root[data-theme="obsidian"] .tb { height: 16px; }
+:root[data-theme="obsidian"] .tb .bar { border-radius: 8px; gap: 2px; box-shadow: 0 0 12px -2px rgba(255, 90, 122, 0.45); }
+:root[data-theme="obsidian"] .tb .bar .rest { background: var(--ob-loss-g); opacity: 1; box-shadow: inset 0 1px 0 rgba(255, 220, 228, 0.35); }
+:root[data-theme="obsidian"] .tb .bar .fee-hatch { border-radius: 8px 3px 3px 8px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45); }
+:root[data-theme="obsidian"] .tb .bar .rest { border-radius: 3px 8px 8px 3px; }
+:root[data-theme="obsidian"] .tb .bar.pos { background: linear-gradient(180deg, #c9ced8, #7d8592); opacity: 1; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4); }
+:root[data-theme="obsidian"] .tb .bar.hollow { background: none; box-shadow: none; border: 1.5px dashed rgba(255, 138, 160, 0.7); }
+:root[data-theme="obsidian"] .tb .bar.pos.hollow { border-color: rgba(200, 206, 216, 0.6); }
+:root[data-theme="obsidian"] .tb .bar.hollow > span { opacity: 0.35; }
+:root[data-theme="obsidian"] .tb::before { top: -12px; bottom: -12px; background: rgba(255, 255, 255, 0.22); }
+:root[data-theme="obsidian"] .legend { gap: 16px; font-size: 12px; font-weight: 600; }
+:root[data-theme="obsidian"] .legend i { width: 13px; height: 11px; border-radius: 4px; }
+:root[data-theme="obsidian"] .legend .sw-loss { background: var(--ob-loss-g); opacity: 1; box-shadow: 0 0 6px rgba(255, 90, 122, 0.45); }
+:root[data-theme="obsidian"] .legend .sw-fee { box-shadow: 0 0 6px rgba(150, 145, 255, 0.5); }
+:root[data-theme="obsidian"] .legend .sw-money { background: linear-gradient(90deg, #34e0a1 50%, #ff6a88 50%); opacity: 1; }
+:root[data-theme="obsidian"] .legend .sw-net,
+:root[data-theme="obsidian"] .legend .sw-line { width: 18px; height: 3px; border-radius: 2px; background: var(--chart-net); box-shadow: 0 0 5px rgba(255, 255, 255, 0.5); vertical-align: 2px; }
+:root[data-theme="obsidian"] .legend .sw-line { background: linear-gradient(90deg, #4ff0b4 50%, var(--loss) 50%); box-shadow: none; } /* Today's net line is signed */
+:root[data-theme="obsidian"] .legend .sw-dash { width: 18px; height: 0; border-radius: 0; border-top: 2px dashed #9aa0aa; background: none; box-shadow: none; vertical-align: 2px; }
+:root[data-theme="obsidian"] .legend i.sw-tag { width: 10px; height: 10px; border-radius: 50%; vertical-align: -1px; }
+:root[data-theme="obsidian"] .sw-tag.tag-revenge { box-shadow: 0 0 6px rgba(255, 79, 216, 0.6); }
+:root[data-theme="obsidian"] .sw-tag.tag-afterLimit { box-shadow: 0 0 6px rgba(255, 197, 61, 0.6); }
+:root[data-theme="obsidian"] .sw-tag.tag-afterStreak { box-shadow: 0 0 6px rgba(54, 198, 244, 0.6); }
+:root[data-theme="obsidian"] .sw-tag.tag-late { box-shadow: 0 0 6px rgba(143, 125, 255, 0.65); }
+:root[data-theme="obsidian"] .sw-tag.tag-fast { box-shadow: inset 0 0 0 2px var(--tag-fast), 0 0 6px rgba(255, 138, 42, 0.45); }
+:root[data-theme="obsidian"] .legend .tag-n { font-family: var(--ob-mono); font-size: 11.5px; }
+
+/* ---------- charts: drawn inside pressed wells ---------- */
+:root[data-theme="obsidian"] .card .chart-box {
+  padding: 14px 0 6px; border-radius: 18px; background: var(--ob-well); box-shadow: var(--ob-press);
+}
+:root[data-theme="obsidian"] .chart .ax { font-family: var(--ob-mono); font-size: 10.5px; fill: var(--text-3); }
+:root[data-theme="obsidian"] .chart .ax.head { font-family: var(--font-sans); font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; }
+:root[data-theme="obsidian"] .chart .row-label { font-size: 12.5px; font-weight: 700; fill: var(--text-2); }
+:root[data-theme="obsidian"] .chart .gl { stroke: rgba(255, 255, 255, 0.05); }
+:root[data-theme="obsidian"] .chart .zero { stroke: rgba(255, 255, 255, 0.24); }
+:root[data-theme="obsidian"] .chart .limit { stroke: rgba(255, 207, 77, 0.55); stroke-dasharray: 3 3; }
+:root[data-theme="obsidian"] .chart .sep { stroke: rgba(255, 255, 255, 0.12); }
+:root[data-theme="obsidian"] .chart .today { stroke: var(--ob-ember); stroke-width: 1.5; fill: rgba(255, 138, 42, 0.06); rx: 4px; }
+:root[data-theme="obsidian"] .chart .bar-gain { fill: url(#g-gain); fill-opacity: 1; rx: 3px; }
+:root[data-theme="obsidian"] .chart .bar-loss { fill: url(#g-loss); fill-opacity: 1; rx: 3px; }
+:root[data-theme="obsidian"] .chart .bar-count { fill: url(#g-count); rx: 3px; }
+/* the per-chart fee hatch arrives as an inline style; a theme can only replace it with !important */
+:root[data-theme="obsidian"] .chart rect[style*="pmh-hatch"] { fill: url(#g-fee) !important; rx: 3px; }
+/* KPI strips: today's count/fee bar is the lit ember one, as in the mockup (money bars keep their money color) */
+:root[data-theme="obsidian"] .kpi-strip .chart g[data-tip]:last-of-type .bar-count,
+:root[data-theme="obsidian"] .kpi-strip .chart g[data-tip]:last-of-type rect[style*="pmh-hatch"] { fill: url(#g-accent) !important; }
+:root[data-theme="obsidian"] .chart g[data-tip]:hover .slot { fill: #fff; fill-opacity: 0.05; }
+:root[data-theme="obsidian"] .chart .net-tick { fill: #fff; rx: 1px; }
+:root[data-theme="obsidian"] .chart .line-gross { stroke: #9aa0aa; stroke-width: 1.5; stroke-dasharray: 4 4; }
+:root[data-theme="obsidian"] .chart .line-net { stroke: var(--chart-net); stroke-width: 2.25; stroke-linecap: round; }
+/* net by sign, as in the mockup: mint above $0, rose below; what fees cost = a faint lavender band (g-area: 0.22 to 0.04) */
+:root[data-theme="obsidian"] .chart .line-net.pos { stroke: #4ff0b4; }
+:root[data-theme="obsidian"] .chart .line-net.neg { stroke: var(--loss); }
+:root[data-theme="obsidian"] .chart .fee-area { fill: url(#g-area); }
+:root[data-theme="obsidian"] .chart .tagdot { stroke: var(--ob-well-c); stroke-width: 2; r: 5px; }
+:root[data-theme="obsidian"] .chart .tagdot.tag-fast { fill: var(--ob-well-c); stroke: var(--tag-fast); stroke-width: 2.25; }
+:root[data-theme="obsidian"] .chart .guide { stroke: rgba(255, 255, 255, 0.28); }
+:root[data-theme="obsidian"] .chart .hover-dot { fill: #fff; stroke: var(--ob-well-c); stroke-width: 2; }
+:root[data-theme="obsidian"] .chart .band { fill: rgba(255, 255, 255, 0.045); }
+:root[data-theme="obsidian"] .chart .ref { stroke: rgba(255, 255, 255, 0.32); stroke-dasharray: 4 4; }
+:root[data-theme="obsidian"] .chart .curve { stroke: var(--ob-fee); stroke-width: 2.25; }
+:root[data-theme="obsidian"] .chart .pt { fill: #d7dbe2; fill-opacity: 0.6; }
+:root[data-theme="obsidian"] .chart .pt:hover { fill: #fff; fill-opacity: 1; }
+:root[data-theme="obsidian"] .chart .tick-median { fill: #fff; rx: 1px; }
+/* Tilt setups heatmap (SVG): pebbles in the same pressed bed as the Market lab; fills keep dashboard.css's plain mix */
+:root[data-theme="obsidian"] .setups-map {
+  padding: 12px 12px 12px 4px; border-radius: 22px;
+  background: linear-gradient(145deg, #151619, #1c1d21); box-shadow: var(--ob-press);
+}
+:root[data-theme="obsidian"] .chart .cell rect { rx: 12px; }
+:root[data-theme="obsidian"] .chart .cell-base { fill: var(--heat-0); }
+:root[data-theme="obsidian"] .chart .cell-hollow { fill: rgba(255, 255, 255, 0.02); stroke: rgba(255, 255, 255, 0.26); stroke-dasharray: 3 3; }
+:root[data-theme="obsidian"] .chart .cell-none { rx: 12px; }
+:root[data-theme="obsidian"] .chart .cell-text { font-size: 15px; font-weight: 700; }
+:root[data-theme="obsidian"] .chart .cell-sub { font-family: var(--ob-mono); font-size: 10.5px; }
+:root[data-theme="obsidian"] .chart .cell-sel { stroke: var(--heat-sel); stroke-width: 2; }
+:root[data-theme="obsidian"] .chart .cell:hover .cell-base, :root[data-theme="obsidian"] .chart .cell:hover .cell-hollow { stroke: rgba(255, 255, 255, 0.5); }
+
+/* ---------- hover cards and toasts ---------- */
+:root[data-theme="obsidian"] .tip {
+  padding: 11px 14px; border: 0; border-radius: 14px; font-size: 12.5px; line-height: 19px;
+  background: linear-gradient(145deg, #383b41, #2b2d32);
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.09), 14px 18px 40px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+:root[data-theme="obsidian"] .tip .t1 { font-weight: 700; margin-bottom: 2px; }
+:root[data-theme="obsidian"] .tip .row .v { font-family: var(--ob-mono); font-size: 12px; }
+:root[data-theme="obsidian"] .hover-tip::first-line { font-weight: 700; }
+:root[data-theme="obsidian"] .toast {
+  padding: 11px 18px; border: 0; border-radius: 14px; font-weight: 600;
+  background: linear-gradient(145deg, #383b41, #2b2d32);
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.09), 14px 18px 40px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+/* an ember bead, not an inset edge: the inset bent into a crescent on the rounded corner */
+:root[data-theme="obsidian"] .toast::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 10px; vertical-align: 2px; border-radius: 50%;
+  background: var(--ob-ember); box-shadow: var(--ob-ember-glow);
+}
+
+/* ---------- Market lab (adopted sheet in pages/lab.js) ---------- */
+:root[data-theme="obsidian"] .lab-lead { margin: 2px 0 22px; font-size: 18px; line-height: 27px; font-weight: 600; color: var(--text-2); letter-spacing: -0.01em; }
+:root[data-theme="obsidian"] .lab-lead b { font-size: 20px; font-weight: 700; color: var(--text-1); }
+:root[data-theme="obsidian"] .lab-lead b.loss { color: var(--loss); text-shadow: 0 0 16px rgba(255, 90, 122, 0.5); }
+:root[data-theme="obsidian"] .lab-actions { gap: 12px; }
+:root[data-theme="obsidian"] .lab-actions .lbl { font-size: 12.5px; font-weight: 700; color: var(--text-3); }
+/* the pressed bed holding the grid */
+:root[data-theme="obsidian"] .lab-grid {
+  gap: 6px 4px; padding: 14px 14px 16px 6px; border-radius: 22px;
+  background: linear-gradient(145deg, #151619, #1c1d21); box-shadow: var(--ob-press);
+}
+:root[data-theme="obsidian"] .lab-grid .colh { font-family: var(--ob-mono); font-size: 10.5px; font-weight: 600; padding-bottom: 4px; }
+:root[data-theme="obsidian"] .lab-grid .rowh { font-size: 12px; font-weight: 700; padding-right: 10px; }
+:root[data-theme="obsidian"] .lab-grid .colh.on, :root[data-theme="obsidian"] .lab-grid .rowh.on { color: #fff; font-weight: 700; text-shadow: 0 0 8px rgba(255, 255, 255, 0.5); }
+/* a pebble: face = the heat mix (hue = sign, depth = size); material = how much to trust it */
+/* --hc is exactly the tested mix and lab.js's legend bar (--t is already eased); trust shows only in rim, lift and shadow.
+   Under the digits the sheen only darkens --hc and the highlight stays in the top quarter: proven >= 4.5:1 by a node check. */
+:root[data-theme="obsidian"] .lab-cell.heat {
+  --hc: color-mix(in oklab, var(--heat-c, var(--heat-0)) calc(var(--t, 0) * 100%), var(--heat-0));
+  height: 38px; border-radius: 10px; border: 1px solid transparent;
+  font-family: var(--ob-mono); font-size: 12px; font-weight: 700; letter-spacing: -0.03em;
+  background: linear-gradient(150deg, var(--hc), color-mix(in oklab, var(--hc) 90%, #000));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 1px 2px 3px rgba(0, 0, 0, 0.4);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+/* clear: full strength, lifted, a bright rim, an inner highlight and a glow of its own hue */
+:root[data-theme="obsidian"] .lab-cell.heat.conf {
+  border-color: color-mix(in oklab, var(--hc) 82%, #fff);
+  background:
+    radial-gradient(100% 50% at 30% 0%, rgba(255, 255, 255, 0.2), transparent 50%),
+    linear-gradient(150deg, var(--hc), color-mix(in oklab, var(--hc) 88%, #000));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 -2px 3px rgba(0, 0, 0, 0.25), 2px 4px 8px rgba(0, 0, 0, 0.5),
+    0 0 16px -2px color-mix(in srgb, var(--heat-c, transparent) calc(var(--t, 0) * 85%), transparent);
+  transform: translateY(-1px);
+}
+/* unclear: the same color, flat: no rim, no lift, no glow */
+:root[data-theme="obsidian"] .lab-cell.heat.unclear {
+  background: var(--hc);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 1px 1px 2px rgba(0, 0, 0, 0.35);
+}
+/* thin: faint (lab.js already draws it at 0.4× depth), pressed in, dashed edge, dimmer text */
+:root[data-theme="obsidian"] .lab-cell.heat.thin {
+  background: var(--hc); border: 1px dashed rgba(255, 255, 255, 0.3); color: var(--text-2); font-weight: 500;
+  box-shadow: inset 2px 2px 4px rgba(0, 0, 0, 0.45);
+}
+/* Windows mode: one sequential hue; trusted squares are solid, no result glow */
+:root[data-theme="obsidian"] .lab-cell.heat.n.conf,
+:root[data-theme="obsidian"] .lab-cell.heat.n.unclear {
+  border-color: transparent;
+  background: radial-gradient(100% 50% at 30% 0%, rgba(255, 255, 255, 0.14), transparent 50%), linear-gradient(150deg, var(--hc), color-mix(in oklab, var(--hc) 90%, #000));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 2px 3px 6px rgba(0, 0, 0, 0.45);
+  transform: none;
+}
+:root[data-theme="obsidian"] .lab-cell:hover { outline: 1.5px solid rgba(255, 255, 255, 0.65); outline-offset: 1px; }
+:root[data-theme="obsidian"] .lab-cell.heat.sel {
+  z-index: 2; outline: 2px solid var(--heat-sel); outline-offset: 2px; transform: translateY(-2px) scale(1.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 0 18px 3px rgba(255, 110, 40, 0.55), 0 0 40px 6px rgba(255, 90, 30, 0.2), 4px 8px 14px rgba(0, 0, 0, 0.55);
+}
+:root[data-theme="obsidian"] .lab-cell:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
+/* your 5+ bets: a white corner, not an outline */
+:root[data-theme="obsidian"] .lab-cell.mine::after {
+  top: 3px; right: 3px; width: 0; height: 0; border-radius: 0 4px 0 0; background: none; opacity: 1;
+  border-top: 8px solid rgba(255, 255, 255, 0.92); border-left: 8px solid transparent;
+}
+:root[data-theme="obsidian"] .lab-cell.none { background: none; border: 0; box-shadow: inset 1px 1px 3px rgba(0, 0, 0, 0.35), inset -1px -1px 1px rgba(255, 255, 255, 0.02); border-radius: 10px; opacity: 0.6; }
+/* legend */
+:root[data-theme="obsidian"] .lab-legend { grid-template-columns: minmax(240px, 330px) 1fr; gap: 18px 34px; margin-top: 22px; }
+:root[data-theme="obsidian"] .lab-scale .ttl { font-size: 12.5px; font-weight: 700; color: var(--text-2); margin-bottom: 10px; }
+:root[data-theme="obsidian"] .lab-scale .bar {
+  height: 12px; margin: 5px; border-radius: 7px;
+  box-shadow: 0 0 0 5px #17181b, 0 0 0 6px rgba(255, 255, 255, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+:root[data-theme="obsidian"] .lab-scale .ticks { margin: 9px 5px 0; font-family: var(--ob-mono); font-size: 10.5px; }
+:root[data-theme="obsidian"] .lab-keys { gap: 12px 26px; font-size: 12.5px; font-weight: 600; }
+:root[data-theme="obsidian"] .lab-keys > span { gap: 10px; }
+:root[data-theme="obsidian"] .lab-keys .lab-cell.heat { width: 42px; height: 26px; font-size: 10.5px; transform: none; }
+:root[data-theme="obsidian"] .lab-note {
+  margin-top: 20px; padding: 12px 16px; border-radius: 16px; font-size: 13px; font-weight: 600; line-height: 19px; color: var(--text-2);
+  background: var(--ob-well); box-shadow: var(--ob-press-sm);
+}
+:root[data-theme="obsidian"] .lab-src { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-subtle); font-size: 12.5px; }
+/* "This square" */
+:root[data-theme="obsidian"] .lab-c-title { font-size: 21px; line-height: 28px; font-weight: 700; letter-spacing: -0.02em; }
+:root[data-theme="obsidian"] .lab-c-sub { margin-top: 4px; font-size: 12.5px; font-weight: 600; }
+:root[data-theme="obsidian"] .lab-hero { grid-template-columns: 156px 1fr; gap: 22px; margin-top: 22px; }
+:root[data-theme="obsidian"] .lab-dial {
+  width: 156px; height: 156px; border-radius: 50%;
+  background: linear-gradient(145deg, #31343a, #222428); box-shadow: var(--ob-raise-md);
+}
+:root[data-theme="obsidian"] .lab-dial .trk { stroke: #131416; }
+:root[data-theme="obsidian"] .lab-dial .arc { stroke: url(#g-accent); filter: drop-shadow(0 0 3px rgba(255, 110, 40, 0.6)); }
+:root[data-theme="obsidian"] .lab-dial .mid {
+  inset: 27px; border-radius: 50%; gap: 1px;
+  background: linear-gradient(145deg, #373a40, #26282d);
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.09), 6px 8px 16px rgba(0, 0, 0, 0.55), -2px -2px 7px rgba(255, 255, 255, 0.03);
+}
+:root[data-theme="obsidian"] .lab-dial .v { font-size: 22px; line-height: 26px; font-weight: 700; letter-spacing: -0.02em; }
+:root[data-theme="obsidian"] .lab-dial .s { font-size: 10.5px; font-weight: 700; letter-spacing: 0.09em; }
+:root[data-theme="obsidian"] .lab-res .v { font-size: 40px; line-height: 44px; font-weight: 700; letter-spacing: -0.03em; margin-top: 6px; }
+:root[data-theme="obsidian"] .lab-res .v.loss { text-shadow: 0 0 22px rgba(255, 90, 122, 0.45); }
+:root[data-theme="obsidian"] .lab-res .v.gain { text-shadow: 0 0 22px rgba(52, 224, 161, 0.4); }
+:root[data-theme="obsidian"] .lab-res .s { font-size: 12.5px; font-weight: 600; color: var(--text-3); margin-top: 4px; }
+:root[data-theme="obsidian"] .lab-sec { margin-top: 24px; }
+:root[data-theme="obsidian"] .lab-row .v { font-family: var(--ob-mono); font-size: 12.5px; font-weight: 600; }
+:root[data-theme="obsidian"] .lab-range { height: 54px; margin-top: 10px; }
+:root[data-theme="obsidian"] .lab-range .trk { top: 18px; height: 16px; border-radius: 9px; background: linear-gradient(145deg, #151619, #1c1d21); box-shadow: var(--ob-press-sm); }
+:root[data-theme="obsidian"] .lab-range .iv { top: 22px; height: 8px; }
+:root[data-theme="obsidian"] .lab-range .iv.neg { background: linear-gradient(180deg, #ff8aa1, #e5466a); box-shadow: 0 0 10px 1px rgba(255, 90, 122, 0.5); }
+:root[data-theme="obsidian"] .lab-range .iv.pos { background: linear-gradient(180deg, #7dffcd, #22b07d); box-shadow: 0 0 10px 1px rgba(52, 224, 161, 0.45); }
+:root[data-theme="obsidian"] .lab-range .zero { top: 13px; height: 26px; background: rgba(255, 255, 255, 0.85); z-index: 1; }
+:root[data-theme="obsidian"] .lab-range .avg { font-size: 11px; font-weight: 700; z-index: 2; }
+:root[data-theme="obsidian"] .lab-range .avg::after { top: 14px; border-top-color: #fff; }
+:root[data-theme="obsidian"] .lab-range .ax { top: 40px; font-family: var(--ob-mono); font-size: 10.5px; }
+:root[data-theme="obsidian"] .lab-verdict {
+  gap: 11px; margin-top: 16px; padding: 12px 14px; border-radius: 14px; font-size: 13px; font-weight: 700; line-height: 19px;
+  background: var(--ob-well); box-shadow: var(--ob-press-sm);
+}
+:root[data-theme="obsidian"] .lab-verdict i { margin-top: 5px; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.04); }
+:root[data-theme="obsidian"] .lab-verdict.neg i { box-shadow: 0 0 6px 1px rgba(255, 90, 122, 0.7); }
+:root[data-theme="obsidian"] .lab-verdict.pos i { box-shadow: 0 0 6px 1px rgba(52, 224, 161, 0.65); }
+:root[data-theme="obsidian"] .lab-touch { grid-template-columns: 40px 1fr 42px; gap: 12px 12px; margin-top: 14px; }
+:root[data-theme="obsidian"] .lab-touch .x, :root[data-theme="obsidian"] .lab-touch .p { font-family: var(--ob-mono); font-size: 12px; font-weight: 600; }
+:root[data-theme="obsidian"] .lab-touch .bar { height: 14px; padding: 3px; border-radius: 8px; background: linear-gradient(145deg, #151619, #1c1d21); box-shadow: var(--ob-press-sm); }
+:root[data-theme="obsidian"] .lab-touch .bar i { border-radius: 5px; box-shadow: 0 0 8px rgba(190, 210, 240, 0.4); }
+:root[data-theme="obsidian"] .lab-foot { margin-top: 16px; font-size: 12px; line-height: 18px; }
+
+/* ---------- Settings (adopted sheet in pages/settings.js) ---------- */
+:root[data-theme="obsidian"] .set-nav {
+  gap: 4px; padding: 12px; border-radius: var(--r-xl); background: var(--ob-surf); box-shadow: var(--ob-raise-lg);
+}
+:root[data-theme="obsidian"] .set-nav button {
+  position: relative; padding: 11px 16px; border-left: 0; border-radius: 14px; font-size: 13.5px; font-weight: 700; color: var(--text-2);
+}
+:root[data-theme="obsidian"] .set-nav button:hover { color: var(--text-1); background: transparent; }
+:root[data-theme="obsidian"] .set-nav button.on { color: #fff; border-radius: 14px; background: linear-gradient(145deg, #1a1b1e, #212327); box-shadow: var(--ob-press-sm); }
+:root[data-theme="obsidian"] .set-nav button.on::after {
+  content: ""; position: absolute; right: 16px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%;
+  background: var(--ob-ember); box-shadow: 0 0 8px 2px rgba(255, 110, 40, 0.7);
+}
+:root[data-theme="obsidian"] .set-lbl, :root[data-theme="obsidian"] .set-field > label { font-size: 12.5px; font-weight: 700; }
+:root[data-theme="obsidian"] .set-limits .name, :root[data-theme="obsidian"] .set-alerts .name { font-size: 14px; font-weight: 700; }
+:root[data-theme="obsidian"] .set-limits .name small, :root[data-theme="obsidian"] .set-alerts .name small { font-size: 12.5px; font-weight: 500; }
+:root[data-theme="obsidian"] .set-unit .pre, :root[data-theme="obsidian"] .set-unit .post { font-family: var(--ob-mono); font-size: 12.5px; }
+:root[data-theme="obsidian"] .set-unit.has-pre .set-in { padding-left: 26px; }
+:root[data-theme="obsidian"] .set-alerts > * { min-height: 56px; border-top-color: var(--line-subtle); }
+:root[data-theme="obsidian"] .set-foot { border-top-color: var(--line-subtle); }
+:root[data-theme="obsidian"] .set-vol .v { font-family: var(--ob-mono); font-weight: 700; }
+/* volume: a pressed groove that fills ember up to the knob */
+:root[data-theme="obsidian"] .set-vol input[type="range"] {
+  -webkit-appearance: none; appearance: none; width: 240px; height: 24px; margin: 0; cursor: pointer; background: transparent;
+}
+/* settings.js keeps --v at the value; the fill ends under the knob at any value */
+:root[data-theme="obsidian"] .set-vol input[type="range"]::-webkit-slider-runnable-track {
+  height: 16px; border-radius: 9px; box-shadow: var(--ob-press-sm);
+  background: linear-gradient(90deg, #ff8a3a, #ff5a1f) 4px 4px / max(0px, calc(var(--v, 0%) - 4px)) 8px no-repeat, linear-gradient(145deg, #151619, #1c1d21);
+}
+:root[data-theme="obsidian"] .set-vol input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 24px; height: 24px; margin-top: -4px; border-radius: 50%;
+  background: var(--ob-knob); box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.12), 3px 4px 9px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+:root[data-theme="obsidian"] .set-vol input[type="range"]:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 3px; }
+/* radio cards (side colors, themes): raised; the chosen one is pressed in with an ember bead */
+:root[data-theme="obsidian"] .set-opt,
+:root[data-theme="obsidian"] .set-theme {
+  border: 0; border-radius: 18px; color: var(--text-2); font-weight: 700; background: var(--ob-knob); box-shadow: var(--ob-raise-sm);
+}
+:root[data-theme="obsidian"] .set-opt { padding: 14px 16px; }
+:root[data-theme="obsidian"] .set-theme { padding: 10px 10px 14px; gap: 10px; }
+:root[data-theme="obsidian"] .set-opt:hover, :root[data-theme="obsidian"] .set-theme:hover { background: var(--ob-knob-hi); color: var(--text-1); }
+:root[data-theme="obsidian"] .set-opt[aria-checked=true],
+:root[data-theme="obsidian"] .set-theme[aria-checked=true] {
+  color: var(--text-1); background: linear-gradient(145deg, #1a1b1e, #212327);
+  box-shadow: var(--ob-press-sm), inset 0 0 0 1px rgba(255, 138, 42, 0.45), 0 0 18px -6px rgba(255, 110, 40, 0.5);
+}
+:root[data-theme="obsidian"] .set-opt .radio,
+:root[data-theme="obsidian"] .set-theme .nm .radio {
+  width: 18px; height: 18px; border: 0; background: #151619; box-shadow: var(--ob-press-sm);
+}
+:root[data-theme="obsidian"] .set-opt[aria-checked=true] .radio,
+:root[data-theme="obsidian"] .set-theme[aria-checked=true] .nm .radio {
+  border: 0; background: radial-gradient(circle, #ff8a2a 0 3.5px, transparent 4.5px), #151619;
+  box-shadow: var(--ob-press-sm), 0 0 8px rgba(255, 110, 40, 0.45);
+}
+:root[data-theme="obsidian"] .set-theme .mini { border-radius: 12px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 3px 8px rgba(0, 0, 0, 0.4); }
+:root[data-theme="obsidian"] .set-theme .ds { font-weight: 500; }
+:root[data-theme="obsidian"] .set-theme:hover .ds { color: var(--text-2); } /* the lighter hover face drops --text-3 under 4.5:1 */
+:root[data-theme="obsidian"] .set-sc {
+  padding: 14px 16px; border-left: 0; border-radius: 16px; background: var(--ob-well); box-shadow: var(--ob-press);
+}
+:root[data-theme="obsidian"] .set-sc.up { box-shadow: var(--ob-press), inset 3px 0 0 var(--up-solid); }
+:root[data-theme="obsidian"] .set-sc.down { box-shadow: var(--ob-press), inset 3px 0 0 var(--down-solid); }
+:root[data-theme="obsidian"] .set-sc .hd.up { color: var(--up-text); }
+:root[data-theme="obsidian"] .set-sc .hd.down { color: var(--down-text); }
+:root[data-theme="obsidian"] .set-sc .px { font-family: var(--ob-mono); font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+:root[data-theme="obsidian"] .set-sc.up .px { color: var(--up-text); text-shadow: 0 0 16px color-mix(in srgb, var(--up-text) 45%, transparent); }
+:root[data-theme="obsidian"] .set-sc.down .px { color: var(--down-text); text-shadow: 0 0 16px color-mix(in srgb, var(--down-text) 45%, transparent); }
+:root[data-theme="obsidian"] .set-steps li::before {
+  width: 22px; height: 22px; color: var(--text-1); background: var(--ob-knob); box-shadow: var(--ob-raise-sm); font-weight: 700;
+}
+:root[data-theme="obsidian"] .set-steps a { text-decoration-style: dashed; text-decoration-color: rgba(255, 255, 255, 0.3); }
+:root[data-theme="obsidian"] .set-steps a:hover { text-decoration-color: var(--ob-ember); }
+:root[data-theme="obsidian"] .set-warn {
+  padding: 10px 14px; border-left: 0; border-radius: 14px; background: linear-gradient(145deg, #3a3322, #2c2719);
+  box-shadow: inset 0 0 0 1px rgba(255, 207, 77, 0.3), 0 0 14px -4px rgba(255, 194, 71, 0.35);
+}
+/* API key: a lit mint bead only when connected; rejected or rate limited = an amber icon; saved = the plain grey dot */
+:root[data-theme="obsidian"] .set-status.is-ok > .ic:first-child { color: var(--feed-live); filter: drop-shadow(0 0 3px rgba(52, 224, 161, 0.9)); }
+:root[data-theme="obsidian"] .set-status.is-warn > .ic:first-child { color: var(--warn); }
+:root[data-theme="obsidian"] .set-pending { padding: 10px 14px; border-radius: 14px; background: var(--ob-well); box-shadow: var(--ob-press-sm); }
+
+/* ---------- Welcome (adopted sheet in pages/welcome.js); the embedded panels keep their own look ---------- */
+:root[data-theme="obsidian"] .wel-card { border: 0; background: var(--ob-surf); box-shadow: var(--ob-raise-lg); }
+:root[data-theme="obsidian"] .wel-h { font-size: 26px; line-height: 32px; font-weight: 700; letter-spacing: -0.02em; }
+:root[data-theme="obsidian"] .wel-kick { color: var(--ob-ember); }
+:root[data-theme="obsidian"] .wel-prog { gap: 10px; }
+:root[data-theme="obsidian"] .wel-prog button { font-weight: 700; padding: 6px 14px 6px 6px; border-radius: 14px; }
+:root[data-theme="obsidian"] .wel-prog button:hover { background: transparent; }
+:root[data-theme="obsidian"] .wel-prog button .n { width: 24px; height: 24px; color: var(--text-2); background: var(--ob-knob); box-shadow: var(--ob-raise-sm); }
+:root[data-theme="obsidian"] .wel-prog button[aria-current=step] { background: linear-gradient(145deg, #1a1b1e, #212327); box-shadow: var(--ob-press-sm); }
+:root[data-theme="obsidian"] .wel-prog button[aria-current=step] .n,
+:root[data-theme="obsidian"] .wel-co,
+:root[data-theme="obsidian"] .wel-legend .n {
+  color: #2a0e02; background: var(--ob-ember-g); box-shadow: inset 1px 1px 0 rgba(255, 235, 210, 0.5), 0 0 12px -2px rgba(255, 110, 40, 0.6);
+}
+:root[data-theme="obsidian"] .wel-co { box-shadow: 0 0 0 3px #26282c, 0 0 14px rgba(255, 110, 40, 0.55); }
+:root[data-theme="obsidian"] .wel-ld { background: rgba(255, 138, 42, 0.5); }
+:root[data-theme="obsidian"] .wel-prog .sep { background: rgba(255, 255, 255, 0.1); }
+:root[data-theme="obsidian"] .wel-pbox { border-color: rgba(255, 255, 255, 0.07); border-radius: 16px; box-shadow: var(--ob-raise-md); } /* keep the 1px border: the panel inside keeps its exact size */
+:root[data-theme="obsidian"] .wel-acts.sticky { background: #26282c; border-top-color: var(--line-subtle); }
+:root[data-theme="obsidian"] .wel-legend b { font-weight: 700; }
