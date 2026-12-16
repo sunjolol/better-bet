@@ -6,7 +6,7 @@ import { SETTINGS_KEY, withDefaults } from './lib/settings.js';
 
 const OFFSCREEN = chrome.runtime.getURL('offscreen.html');
 const DASHBOARD = chrome.runtime.getURL('dashboard.html');
-const CONTENT = ['ui/format.js', 'ui/icons.js', 'content/chart.js', 'content/ticket.js', 'content/panel.js'];
+const CONTENT = ['ui/format.js', 'ui/icons.js', 'content/chart.js', 'content/ticket.js', 'content/deck.js', 'content/panel.js'];
 const PM_TABS = 'https://polymarket.us/*';
 const RULE_ID = 1;
 const WS_HEADERS = ['X-PM-Access-Key', 'X-PM-Timestamp', 'X-PM-Signature'];

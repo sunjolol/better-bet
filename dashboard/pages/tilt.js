@@ -6,7 +6,7 @@ import { sinceDays } from '../data.js';
 
 const { fmt } = globalThis;
 const MIN_N = 20;
-const RANGES = [{ value: '7d', label: '7d' }, { value: '30d', label: '30d' }, { value: 'all', label: 'All' }];
+const RANGES = [{ value: '7d', label: '7 days' }, { value: '30d', label: '30 days' }, { value: 'all', label: 'All time' }];
 const TAGS = ['afterLimit', 'afterStreak', 'revenge', 'fast', 'cheap', 'late'];
 const TAG_ROW = { afterLimit: 'after limit', afterStreak: 'after streak', cheap: 'cheap (≤35¢)' };
 let el = null, range = 'all', setupTab = 'btc-5m';

@@ -96,6 +96,7 @@ const CSS = `
 .set-vol .v { width: 40px; font-size: var(--fs-body); color: var(--text-1); }
 
 .set-pal { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.set-pal.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .set-pal.panel-themes { grid-template-columns: minmax(0, 1.6fr) repeat(4, minmax(0, 1fr)); margin-bottom: var(--sp-6); }
 .set-opt { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-lg);
   font-size: var(--fs-body); color: var(--text-2); transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
@@ -569,7 +570,8 @@ let rates = null;
 function drawValue() {
   const s = withDefaults(P.ctx.settings), V = s.value, theta = P.ctx.state?.theta?.value ?? DEFAULT_THETA;
   if (same(P.value, [V, s.alerts.value_buy, theta, !!rates])) return;
-  if (!rates) fetch(chrome.runtime.getURL('data/base-rates.json')).then((r) => r.json()).then((j) => j, () => ({})).then((j) => { rates = j; if (P.value.isConnected) drawValue(); });
+  // ?dev pages are served outside the extension, so the plain path is the fallback
+  if (!rates) fetch(globalThis.chrome?.runtime?.getURL?.('data/base-rates.json') ?? 'data/base-rates.json').then((r) => r.json()).then((j) => j, () => ({})).then((j) => { rates = j; if (P.value.isConnected) drawValue(); });
   const save = (next, said) => P.ctx.saveSettings(next).then(() => showMsg(P.valueMsg, said, false, 'check'));
   const set = (hz, f, v, said) => {
     try { save(setValueRule(withDefaults(P.ctx.settings), hz, f, v), said); return true; } catch (e) { showMsg(P.valueMsg, e.message, true, 'caution'); return false; }
@@ -591,8 +593,8 @@ function drawValue() {
     h('div', { class: 'set-limits', style: 'grid-template-columns:minmax(200px,1fr) 200px 200px' },
       h('div'), ...HZ.map(col),
       nm('More than this left', 'Time left in the window'), ...HZ.map((hz) => inp(hz, 'minMins', '', 'min', 'time left')),
-      nm('BTC within', 'Distance from the start price, above or below'), ...HZ.map((hz) => inp(hz, 'maxGap', '$', '', 'distance')),
-      nm('Odds at least', 'The favourite\'s chance, as the panel shows it'), ...HZ.map((hz) => inp(hz, 'minOdds', '', '%', 'odds')),
+      nm('BTC within', 'Distance from the price to beat, above or below'), ...HZ.map((hz) => inp(hz, 'maxGap', '$', '', 'distance')),
+      nm('Odds at least', 'The favorite\'s chance, as the panel shows it'), ...HZ.map((hz) => inp(hz, 'minOdds', '', '%', 'odds')),
       nm('How these numbers did', `Past BTC windows: the underdog bought when the rule held and kept to the close, at your ${+(theta * 100).toFixed(2)}% fee rate; the distance rule is not in it`), ...HZ.map(past)),
     h('div', { class: 'set-alerts', style: 'margin-top:var(--sp-5)' },
       nm('Value buy chime', 'When every rule holds, and again if it drops out and comes back (at most once a minute); desktop notification too when no panel is in view'),
@@ -631,10 +633,12 @@ function drawPalette() {
     themeChoice(s.theme, (v) => P.ctx.saveSettings({ ...withDefaults(P.ctx.settings), theme: v })),
     h('div', { class: 'set-lbl', style: 'margin-bottom:var(--sp-2)' }, 'Panel on Polymarket'),
     panelThemeChoice(s.panelTheme, (v) => P.ctx.saveSettings({ ...withDefaults(P.ctx.settings), panelTheme: v })),
-    h('div', { class: 'set-lbl', style: 'margin-bottom:var(--sp-2)' }, 'Side colors'),
+    h('div', { class: 'set-lbl', style: 'margin-bottom:var(--sp-2)' }, 'Side colors (panel and dashboard)'),
     paletteChoice(s.palette, (v) => P.ctx.saveSettings({ ...withDefaults(P.ctx.settings), palette: v })),
     sidePreview(s.palette),
-    h('p', { class: 'set-p small', style: 'margin-top:var(--sp-3)' }, 'The theme sets this dashboard\'s look. The panel on Polymarket can match it or keep a theme of its own, and changes as soon as you pick. Side colors change both. Money is green for a gain and red for a loss in every theme, always with + or −.'));
+    h('div', { class: 'set-lbl', style: 'margin:var(--sp-6) 0 var(--sp-2)' }, 'Deck colors'),
+    deckPaletteChoice(s.deckPalette, (v) => P.ctx.saveSettings({ ...withDefaults(P.ctx.settings), deckPalette: v })),
+    h('p', { class: 'set-p small', style: 'margin-top:var(--sp-3)' }, 'The theme sets this dashboard\'s look. The panel on Polymarket can match it or keep a theme of its own, and changes as soon as you pick. Side colors set Up and Down in the panel and this dashboard; the deck on the Polymarket page follows them or uses its own. On the deck, bars for big waiting orders are always green for buy and red for sell. Money is green for a gain and red for a loss in every theme, always with + or −.'));
 }
 
 // The panel's own theme, or 'dashboard' to follow whatever the dashboard uses.
@@ -646,10 +650,14 @@ function panelThemeChoice(cur, onPick) {
 
 // Radio pair for the side palette; onPick(value) saves it. Shared with the onboarding page.
 export function paletteChoice(cur, onPick) {
-  return h('div', { class: 'set-pal', role: 'radiogroup', 'aria-label': 'Side colors' },
-    ...[['default', 'Up blue / Down orange'], ['pm', 'Match Polymarket: Up green / Down red']].map(([v, label]) =>
-      h('button', { class: 'set-opt', type: 'button', role: 'radio', 'aria-checked': String(cur === v), onclick: () => onPick(v) }, h('span', { class: 'radio' }), label)));
+  return radios('Side colors (panel and dashboard)', [['default', 'Blue & orange'], ['pm', 'Green & red']], cur, onPick);
 }
+// The deck's own palette (settings.deckPalette): 'same' follows the side colors.
+function deckPaletteChoice(cur, onPick) {
+  return radios('Deck colors', [['same', 'Same as panel'], ['default', 'Blue & orange'], ['pm', 'Green & red']], cur, onPick, 'three');
+}
+const radios = (label, opts, cur, onPick, cls) => h('div', { class: ['set-pal', cls], role: 'radiogroup', 'aria-label': label },
+  ...opts.map(([v, text]) => h('button', { class: 'set-opt', type: 'button', role: 'radio', 'aria-checked': String(cur === v), onclick: () => onPick(v) }, h('span', { class: 'radio' }), text)));
 
 export function sidePreview(palette) {
   const sc = (side, word, bid, px, ask, fee) => h('div', { class: `set-sc ${side}` },
@@ -732,7 +740,7 @@ async function exportRec(btn, isNew) {
       say('done', `Downloaded ${name}`);
     }
   } catch (e) {
-    if (e.name === 'AbortError') { delete btn.dataset.state; showMsg(P.recMsg, 'Export cancelled.'); } else say('error', `Export failed: ${e.message}`, true);
+    if (e.name === 'AbortError') { delete btn.dataset.state; showMsg(P.recMsg, 'Export canceled.'); } else say('error', `Export failed: ${e.message}`, true);
   } finally {
     P.recBtns.forEach((b) => { b.disabled = false; });
     refreshRec();
@@ -743,7 +751,7 @@ async function exportRec(btn, isNew) {
 function drawData() {
   const d = P.ctx.data;
   const n = d ? `${d.fills?.length ?? 0} fills · ${d.bets?.length ?? 0} bets stored · ` : '';
-  P.dataInfo.textContent = `${n}Extension ID …${chrome.runtime.id.slice(-4)} · moving the extension folder starts a fresh database.`;
+  P.dataInfo.textContent = `${n}Extension ID …${(globalThis.chrome?.runtime?.id ?? 'dev page').slice(-4)} · moving the extension folder starts a fresh database.`;
 }
 
 function exportAll(ctx) {

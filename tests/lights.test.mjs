@@ -21,7 +21,7 @@ assert.equal(none.lit, 0); assert.equal(none.known, 0); assert.match(none.lights
 const lit = lightsOf({ pull3: [1, 1, 1], stoch: [-1] }, -1); // underdog Down: Up candles run toward the favourite
 assert.deepEqual(lit.lights.filter((l) => l.lit).map((l) => l.id), ['pull3', 'stoch']);
 assert.deepEqual([lightsOf({ roc: [-1, -1, 1], stoch: [-1] }, -1).k, lit.n], [3, 28]); // a 2-of-3 light adds 2 to the total
-assert.deepEqual([lit.side, lit.mine], ['down', false]); assert.match(lit.lights[6].tip, /ran toward the favourite\./);
+assert.deepEqual([lit.side, lit.mine], ['down', false]); assert.match(lit.lights[6].tip, /ran toward the favorite\./);
 const held = lightsOf({ pull3: [1, 1, 1] }, -1, true); // holding Down: same dots, worded for your side
 assert.deepEqual([held.side, held.mine, held.lights[6].lit], ['down', true, true]);
 assert.match(held.lights[6].tip, /ran toward the other side\./); assert.match(held.lights[0].tip, /on your side of the cloud/);

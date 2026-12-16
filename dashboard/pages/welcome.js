@@ -178,7 +178,7 @@ function limits() {
     ...head(1, 'Set your limits while you are calm', sug && s.limits.lossLimit === null ? 'Prefilled from your own history. Leave a field empty for no limit.' : 'Pick numbers you would stop at on a bad day. Leave a field empty for no limit.'),
     h('div', { class: 'wel-lims' }, lim.el),
     h('div', { class: 'wel-note' }, icon('info', { size: 16 }), 'You can change any of these, or switch one off, in Settings at any time.'),
-    h('div', { class: 'wel-note' }, icon('stop', { size: 16 }), 'At your limit a Stop card appears. It never blocks an order.'),
+    h('div', { class: 'wel-note' }, icon('stop', { size: 16 }), 'At your limit a Stop card appears. You can still place orders.'),
     h('div', { class: 'wel-acts' }, save, skip('Skip for now', () => go(2))));
 }
 
@@ -198,7 +198,7 @@ function readPanel() {
     h('div', { class: 'wel-demo' },
       ...boxes.map((b) => h('div', { class: 'wel-pcol' }, h('span', { class: 'micro' }, b.name === 'flat' ? 'Watching a window' : 'Holding a position'), b.box)),
       h('ol', { class: 'wel-legend' }, ...CALLOUTS.map(([t, d], i) => h('li', {}, h('span', { class: 'n num' }, String(i + 1)), h('div', {}, h('b', {}, t), h('span', {}, d)))))),
-    h('div', { class: 'wel-pal' }, h('span', { class: 'set-lbl' }, 'Side colors'), pal),
+    h('div', { class: 'wel-pal' }, h('span', { class: 'set-lbl' }, 'Side colors (panel and dashboard)'), pal),
     h('div', { class: 'wel-acts sticky' },
       button({ label: 'Open a BTC 5m market', kind: 'primary', icon: 'external', onClick: openMarket }),
       button({ label: 'Finish', onClick: finish })));

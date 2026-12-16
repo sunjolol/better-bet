@@ -9,7 +9,7 @@ import { h, icon, button, verdictChip, feedDot, feedDots, toneOf, limit } from '
 import { suggestions, useLimit, recStatusText, recCautionText } from './pages/settings.js';
 
 const { fmt } = globalThis;
-const TITLES = { today: 'Today', journal: 'Journal', tilt: 'Tilt & habits', costs: 'Costs & execution', lab: 'Market lab', settings: 'Settings', welcome: null };
+const TITLES = { today: 'Today', journal: 'Journal', stats: 'Stats', tilt: 'Tilt & habits', costs: 'Costs & execution', lab: 'Market lab', settings: 'Settings', welcome: null };
 const $ = (id) => document.getElementById(id);
 const root = $('root'), topRight = $('top-right');
 $('page-tz').textContent = `All times ${fmt.ZONE}`;
@@ -137,7 +137,23 @@ function drawTop() {
   const t = ctx.data && dayStats(ctx.data.bets, fmt.dayKey(ctx.now()));
   const showNet = t?.bets && ctx.route?.page !== 'today'; // the Today page's first tile says it
   slot('net', showNet ? String(t.net) : '', () => showNet && h('span', { class: 'today-net' }, h('span', { class: 'lbl' }, 'Today'), h('span', { class: ['num', toneOf(t.net)] }, fmt.money(t.net))));
+  fitTop();
 }
+// Short of room, the feed labels go to their dots (tips and screen-reader text stay) before the verdict is cut; then
+// today's net goes (the Today page shows it, and a loss verdict's figure is usually the same number); then the
+// verdict's words wrap to two lines.
+function fitTop() {
+  const feeds = slots.feeds.firstElementChild, v = slots.verdict.querySelector('.verdict');
+  const cut = () => [v, v?.querySelector('.v-text')].some((el) => el && el.scrollWidth > el.clientWidth);
+  feeds?.classList.remove('no-labels');
+  v?.classList.remove('wrap');
+  slots.net.hidden = false;
+  if (feeds && cut()) feeds.classList.add('no-labels');
+  if (cut()) slots.net.hidden = true;
+  if (cut()) v.classList.add('wrap');
+}
+addEventListener('resize', fitTop);
+document.fonts?.ready.then(fitTop);
 
 let lastFlash = 0;
 function flash(tier) {

@@ -464,7 +464,7 @@
 :root[data-theme="obsidian"] .trio.lead > div:last-child .val { font-size: 34px; line-height: 38px; letter-spacing: -0.025em; }
 :root[data-theme="obsidian"] .trio .val.loss { text-shadow: 0 0 16px rgba(255, 90, 122, 0.3); }
 :root[data-theme="obsidian"] .trio .val.gain { text-shadow: 0 0 16px rgba(52, 224, 161, 0.26); }
-:root[data-theme="obsidian"] .summary .facts-line { font-size: 13px; font-weight: 600; }
+:root[data-theme="obsidian"] .summary .scope { font-size: 13px; }
 :root[data-theme="obsidian"] .summary .exports { gap: 10px; }
 :root[data-theme="obsidian"] .curve-totals { margin: 2px 0 18px; }
 
@@ -508,6 +508,8 @@
 :root[data-theme="obsidian"] .legend i { width: 13px; height: 11px; border-radius: 4px; }
 :root[data-theme="obsidian"] .legend .sw-loss { background: var(--ob-loss-g); opacity: 1; box-shadow: 0 0 6px rgba(255, 90, 122, 0.45); }
 :root[data-theme="obsidian"] .legend .sw-fee { box-shadow: 0 0 6px rgba(150, 145, 255, 0.5); }
+:root[data-theme="obsidian"] .legend .sw-gain { background: var(--ob-gain-g); opacity: 1; }
+:root[data-theme="obsidian"] .legend .sw-feepart { background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.35) 0 1.5px, transparent 1.5px 4px), var(--ob-loss-g); opacity: 1; }
 :root[data-theme="obsidian"] .legend .sw-money { background: linear-gradient(90deg, #34e0a1 50%, #ff6a88 50%); opacity: 1; }
 :root[data-theme="obsidian"] .legend .sw-net,
 :root[data-theme="obsidian"] .legend .sw-line { width: 18px; height: 3px; border-radius: 2px; background: var(--chart-net); box-shadow: 0 0 5px rgba(255, 255, 255, 0.5); vertical-align: 2px; }

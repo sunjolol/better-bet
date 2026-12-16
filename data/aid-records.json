@@ -1,0 +1,52 @@
+{
+ "generated": "2026-12-16",
+ "source": "data/pm.sqlite",
+ "params": {
+  "checkpoint": "half-time (start + L/2)",
+  "grid": "5 s BRTI closes at T ≡ 4 (mod 5)",
+  "sigma": "61 one-minute points over the trailing hour, else volByHour",
+  "zigzag": "h = max($5, σ$·√(window length / 15)) from start − 180 s; a count keeps its first turn while it still fits",
+  "count": "pivots from start − 60 s; largest Elliott count passing R1–R4",
+  "box": "specs.md §1.3, at least $4 tall",
+  "hit": "a 5 s point after the checkpoint, up to the close, inside the box",
+  "luck": "mean of the box and its mirror about the checkpoint price",
+  "spine": "box midpoints 5 → A → B → C, each lasting the mean confirmed leg, cosine easing between them, squeezed by tanh into ±1.2816·σ$·√Δt from the anchor",
+  "pick": "projected close (mean of the last 60 s of the highlighted path) ≥ price to beat",
+  "band": 1.2816,
+  "paths": 40,
+  "market": "Up mid ≥ 0.5 at the 1-minute odds sample at or before half-time",
+  "fiveMinute": "only the 5m window closing with each 15m window is in the history"
+ },
+ "waves": {
+  "15m": {
+   "n": 2251,
+   "hit": 0.4269,
+   "luck": 0.4325,
+   "from": "2026-10-13",
+   "to": "2026-12-12"
+  },
+  "5m": {
+   "n": 1477,
+   "hit": 0.3852,
+   "luck": 0.3785,
+   "from": "2026-10-13",
+   "to": "2026-12-12"
+  }
+ },
+ "project": {
+  "15m": {
+   "n": 5637,
+   "right": 0.7419,
+   "market": 0.7458,
+   "from": "2026-10-13",
+   "to": "2026-12-12"
+  },
+  "5m": {
+   "n": 4798,
+   "right": 0.7787,
+   "market": 0.7614,
+   "from": "2026-10-22",
+   "to": "2026-12-12"
+  }
+ }
+}

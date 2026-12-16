@@ -164,7 +164,7 @@ const events = [
   { ts: Date.UTC(2026, 10, 18, 15, 6), kind: 'limitChange', ruleId: 'lossLimit', severity: 'override', detail: { from: 15, to: 30, step: 'requested' } },
   { ts: Date.UTC(2026, 10, 18, 20, 46), kind: 'break', ruleId: 'streak', severity: 'info', detail: { kind: 'timed', until: Date.UTC(2026, 10, 18, 21, 16) } },
   ...(revenge ? [{ ts: revenge.t0, kind: 'rule', ruleId: 'revenge', severity: 'warning', detail: { key: 'revenge:x', text: `Bigger bet ${Math.round((revenge.t0 - S.endOf(revPrev)) / 1000)}s after a loss`, figure: `${(revenge.cost / revPrev.cost).toFixed(1)}× · after ${fmt.money(revPrev.pnl)}`, net: r2(sess.bets.filter((b) => b.pnl != null && S.endOf(b) <= revenge.t0).reduce((s2, b) => s2 + b.pnl, 0)), fees: r2(revPrev.fees), streak: 1 } }] : []),
-  { ts: realityAt, kind: 'rule', ruleId: 'reality_check', severity: 'caution', detail: { key: 'reality:s:1', text: '1h 00m session', figure: `${upTo.length} bets · ${fmt.money(upToNet)}`, net: upToNet, fees: r2(upTo.reduce((s2, b) => s2 + b.fees, 0)), streak: 2 } },
+  { ts: realityAt, kind: 'rule', ruleId: 'reality_check', severity: 'caution', detail: { key: 'reality:s:1', text: `${fmt.duration(3600e3)} session`, figure: `${upTo.length} bets · ${fmt.money(upToNet)}`, net: upToNet, fees: r2(upTo.reduce((s2, b) => s2 + b.fees, 0)), streak: 2 } },
   { ts: realityAt + 50e3, kind: 'ack', ruleId: 'reality_check', severity: 'info', detail: { key: 'reality:s:1' } },
   { ts: nearAt, kind: 'rule', ruleId: 'loss_limit_near', severity: 'warning', detail: { key: 'loss_limit_near:d', text: state.verdict.text, figure: state.verdict.figure, net: state.today.net, fees: state.today.fees, streak } },
 ].map((e, i) => ({ id: i + 1, ...e }));

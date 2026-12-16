@@ -5,6 +5,12 @@
 :host {
   --pt-raise: inset 1px 1px 0 rgba(255, 255, 255, 0.07), -3px -3px 8px rgba(255, 255, 255, 0.022), 5px 7px 14px rgba(0, 0, 0, 0.5);
   --pt-well-bg: linear-gradient(145deg, #17181b, #1d1f23);
+  /* reading aids: Waves in lemon here, since Down is already amber in this theme; Project in lilac */
+  --aid-wave: #e8d44a;
+  --aid-wave-hi: #f4e78c;
+  --aid-proj: #b9a6ff;
+  --aid-proj-hi: #d9ceff;
+  --aid-plate: #121316;
 }
 
 .pmh {
@@ -29,6 +35,11 @@
 .pick:hover, .pick[aria-expanded="true"], .btn:hover { background: var(--ob-knob-hi); }
 .btn:active { background: #1f2125; box-shadow: var(--ob-press-sm); }
 .menu { border: 0; border-radius: 14px; background: var(--ob-surf); box-shadow: var(--ob-raise-md); }
+.ak { border-radius: 9px; font-weight: 700; background: var(--ob-knob); box-shadow: var(--ob-raise-sm); }
+.ak:hover { color: var(--text-1); background: var(--ob-knob-hi); }
+.ak i { background: #151619; box-shadow: var(--ob-press-sm); }
+.ak[aria-pressed="true"] { background: linear-gradient(145deg, #1b1c20, #222428); box-shadow: var(--ob-press-sm); }
+.hd-sep { background: rgba(0, 0, 0, 0.5); box-shadow: 1px 0 0 rgba(255, 255, 255, 0.06); }
 .menu button { border-radius: 9px; font-weight: 700; }
 .menu button[aria-checked="true"] { background: linear-gradient(145deg, #1b1c20, #222428); box-shadow: var(--ob-press-sm); }
 

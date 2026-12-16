@@ -1,14 +1,17 @@
 // node extension/tests/engine-main.test.mjs  (Node 22.15+; no dependencies). engine/main.js wiring: boot, the persisted
-// signed-call stop, keyChanged, panel push throttling, results pruning and the settings retry. chrome.*, Worker and
-// location are stubbed; engine/db.js and engine/keystore.js are swapped for in-memory fakes, so nothing hits the network.
+// signed-call stop, keyChanged, panel push throttling, results pruning, the deck port and the settings retry. chrome.*, Worker,
+// WebSocket and location are stubbed; engine/db.js and engine/keystore.js are swapped for in-memory fakes, so nothing hits
+// the network.
 import './tz-et.mjs'; // before anything loads ui/format.js
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-import { pageSlugOf } from '../lib/markets.js';
+import fs from 'node:fs';
+import { pageSlugOf, slugOf } from '../lib/markets.js';
+import { effSeconds } from '../lib/math.js';
 
-const F = globalThis.__fake = { db: {}, key: true, status: 200, signed: [], signNow: [], workers: [], reloads: 0, swFails: 0, settings: null, errors: [], index: [], notes: [] };
+const F = globalThis.__fake = { db: {}, key: true, status: 200, signed: [], signNow: [], workers: [], reloads: 0, swFails: 0, settings: null, errors: [], index: [], notes: [], sockets: [], wsOpen: false, candles: false, settled: {}, settleAsked: [] };
 const FAKES = {
-  'fake:db': `const KEY = { resolutions: 'slug', results: 'slug', tags: 'slug', meta: 'k', rec: 'k', recgaps: 'from', recclock: 'at' }, S = globalThis.__fake.db, st = (n) => (S[n] ??= new Map());
+  'fake:db': `const KEY = { resolutions: 'slug', results: 'slug', tags: 'slug', meta: 'k', rec: 'k', recgaps: 'from', recclock: 'at', snipes: 'slug', grades: 'slug' }, S = globalThis.__fake.db, st = (n) => (S[n] ??= new Map());
     export const get = async (s, k) => st(s).get(k);
     export const getAll = async (s) => [...st(s).values()];
     export const put = async (s, rows) => { for (const r of [rows].flat()) st(s).set(r[KEY[s] ?? 'id'], r); };
@@ -40,7 +43,7 @@ console.error = (...a) => F.errors.push(a.join(' '));
 const conn = [];
 globalThis.chrome = { runtime: {
   id: 'ext', getURL: (p) => `chrome-extension://ext/${p}`,
-  onConnect: { addListener: (f) => conn.push(f) }, onMessage: { addListener() {} },
+  onConnect: { addListener: (f) => conn.push(f) }, onMessage: { addListener: (f) => { F.onMessage = f; } },
   sendMessage: async (m) => {
     if (m.t === 'sw.notify') F.notes.push(m);
     if (m.t !== 'sw.getSettings') return { ok: true };
@@ -49,13 +52,42 @@ globalThis.chrome = { runtime: {
   },
 } };
 globalThis.Worker = class { constructor() { F.workers.push(this); } };
-globalThis.WebSocket = class { constructor() { throw new Error('no sockets in tests'); } };
+// every attempt is logged; it throws unless a test opens sockets (F.wsOpen), then the test drives onopen/onmessage itself
+globalThis.WebSocket = class {
+  constructor(url) { Object.assign(this, { url, sent: [], readyState: 0 }); F.sockets.push(this); if (!F.wsOpen) throw new Error('no sockets in tests'); }
+  send(x) { this.sent.push(JSON.parse(x)); }
+  close() { this.readyState = 3; this.closed = true; this.onclose?.(); }
+};
 globalThis.location = { reload: () => F.reloads++ };
 globalThis.IDBKeyRange = { upperBound: (upper, open) => ({ upper, open }), lowerBound: (lower) => ({ lower }) }; // the recorder's hourly prune
+const AID_RECORDS = fs.readFileSync(new URL('../data/aid-records.json', import.meta.url), 'utf8');
+// F.candles: a made-up hour of 5 s index closes for each asset asked, wavy enough for the aids
+const candles = (u) => {
+  const q = new URL(u).searchParams, to = Math.floor(Date.now() / 5000) * 5 - 5, series = q.getAll('assets').map((a) => {
+    const base = a.endsWith('btc') ? 45000 : 3000, out = [];
+    for (let t = Math.max(+q.get('from'), to - 3600) - (Math.max(+q.get('from'), to - 3600) % 5); t <= to; t += 5) out.push({ timestamp: t, close: String(base + 40 * Math.sin(t / 97) + 15 * Math.sin(t / 23)), tickCount: 5 });
+    return { asset: { symbol: a }, candles: out };
+  });
+  return new Response(JSON.stringify({ series }));
+};
 globalThis.fetch = async (u) => {
   if (String(u).endsWith('/data/base-rates.json')) return new Response('{}');
-  if (/BUCKET_5S/.test(u)) F.index.push(Date.now());
+  if (u === 'chrome-extension://ext/data/aid-records.json') return new Response(AID_RECORDS);
+  if (u === 'https://api.exchange.coinbase.com/time') return new Response(JSON.stringify({ epoch: Date.now() / 1000 })); // the recorder's clock anchor
+  if (/BUCKET_5S/.test(u)) { F.index.push(Date.now()); if (F.candles) return candles(u); }
+  if (F.candles && /BUCKET_1S/.test(u)) { // the 60 s average series: the same wave, one candle a second up to now
+    const q = new URL(u).searchParams, out = [];
+    for (let t = +q.get('from'); t <= Math.min(+q.get('to'), Date.now() / 1000 - 1); t++) out.push({ timestamp: t, close: String(45000 + 40 * Math.sin(t / 97)), tickCount: 60 });
+    return new Response(JSON.stringify({ series: [{ asset: { symbol: 'btc' }, candles: out }] }));
+  }
+  if (F.candles && /price-history/.test(u)) return new Response(JSON.stringify({ history: [{ timestamp: Math.floor(Date.now() / 1000) - 60, longPrice: 0.62, shortPrice: 0.39 }] }));
   if (/exchange\.coinbase\.com\/products\/BTC-USD\/candles/.test(u)) return new Response('[]'); // value-snipe lights (engine/candles.js)
+  const sm = String(u).match(/\/v1\/market\/slug\/([^?]+)/); // the official result: F.settled[slug] = 1 (Up) or 0
+  if (sm) {
+    const slug = decodeURIComponent(sm[1]), v = F.settled[slug];
+    F.settleAsked.push(slug);
+    if (v != null) return new Response(JSON.stringify({ market: { status: 'MARKET_STATUS_RESOLVED', marketSides: [{ long: true, price: String(v) }, { long: false, price: String(1 - v) }] } }));
+  }
   return new Response('', { status: 503 });
 };
 
@@ -167,6 +199,193 @@ const signedStop = () => F.db.meta?.get('signedStop');
   e.tick(); await flush(); e.tick(); await flush();
   assert.deepEqual([F.db.meta.get('recWarned')?.v, F.notes.length], [warned, 1]);
   F.db.rec.clear();
+}
+
+// the deck port (plan §3.5): Coinbase and Kraken open only while a deck is open on a BTC window and close 60 s after it
+// folds; its messages; TRADE for the recorder and the decks, with separate refusals; aids in BTC panel states only; grading
+{
+  const realNow = Date.now, start = Math.ceil(realNow() / 300e3) * 300 + 300;
+  let shift = (start + 100) * 1000 - realNow(); // 100 s into a BTC 5m window: 200 s left, so no next window yet
+  Date.now = () => realNow() + shift;
+  const step = async (e, secs = 1) => { for (let i = 0; i < secs; i++) { shift += 1000; F.everySecond?.(); e.tick(); await flush(); } };
+  const venues = () => F.sockets.filter((x) => /coinbase|kraken/.test(x.url));
+  const pmSock = () => F.sockets.filter((x) => /polymarket/.test(x.url)).at(-1);
+  const tradeSlugs = (x) => { // the TRADE subscription the socket holds now
+    let cur = null;
+    for (const m of x.sent) if (m.subscribe?.subscriptionType === 'SUBSCRIPTION_TYPE_TRADE') cur = m.subscribe; else if (m.unsubscribe && m.unsubscribe.request_id === cur?.requestId) cur = null;
+    return cur?.marketSlugs ?? [];
+  };
+  const openPm = async (e) => { await step(e); const x = pmSock(); x.readyState = 1; x.onopen(); await step(e); return x; };
+  const decks = (p) => p.sent.filter((m) => m.t === 'deck').map((m) => m.d);
+  const url = `https://polymarket.us/event/${pageSlugOf('btc', '5m', start)}`, slug = slugOf('btc', '5m', start);
+  assert.equal(venues().length, 0, 'no exchange feeds without a deck');
+  F.key = true; F.wsOpen = true; F.candles = true;
+
+  let e = await engine();
+  const deck = e.port('deck', url);
+  await deck.say({ t: 'hello', v: 1, url, visible: false, open: false });
+  await step(e, 2);
+  assert.deepEqual([venues().length, decks(deck).length], [0, 0], 'a folded deck opens no feeds and gets nothing');
+  // opened out of view: the feeds open (no hole in the heat map after a tab switch), and the deck hears from the engine once
+  // a second (it reads 5 s of silence as lost contact)
+  await deck.say({ t: 'deck', open: true });
+  await step(e, 2);
+  assert.deepEqual(venues().map((x) => new URL(x.url).host).sort(), ['ws-feed.exchange.coinbase.com', 'ws.kraken.com']);
+  assert.deepEqual(decks(deck).map((d) => d.status), ['warming', 'warming']);
+  const pm = await openPm(e);
+  assert.deepEqual(tradeSlugs(pm), [slug], 'TRADE for the open deck, recorder off');
+  await deck.say({ t: 'visible', visible: true });
+  await step(e, 2);
+  // messages: the plan's keys; the whole book first, then from the column the deck has; no book feed yet
+  const [d1, d2] = decks(deck).slice(-2);
+  assert.deepEqual(Object.keys(d2), ['v', 'slug', 'label', 'start', 'end', 'now', 'ptb', 'ptbFinal', 'sigma', 'status', 'feeds', 'px', 'book', 'finish', 'big', 'bigSince']);
+  assert.deepEqual(Object.keys(d2.book), ['col', 'row', 'lead', 't0', 'base', 'cols', 'add', 'now', 'walls', 'traded', 'tradedTotal', 'tradedSince', 'scale']);
+  assert.deepEqual([d2.slug, d2.label, d2.start, d2.end, d2.now, d2.status], [slug, 'BTC 5m', start, start + 300, start + 108, 'warming']);
+  assert.deepEqual(d2.feeds, { coinbase: 'down', kraken: 'down', trades: 'live' });
+  assert.deepEqual([d1.book.cols.length, d1.book.add, d2.book.cols, d2.book.add.from], [Math.floor((d1.now - start + 180) / 3) + 1, null, null, d1.book.cols.length - 1], 'full, then incremental');
+  assert.ok(d2.px.length > 100 && d2.px.every(([t, p]) => (t - start) % 2 === 0 && p > 44900), 'BTC every 2 s from start − 180 s');
+  assert.equal(d2.bigSince, start + 106); // TRADE came up after the window started
+  assert.deepEqual(d2.finish.rows.map((r) => r[0]), ['Gap vs typical move', 'Walls in the way', 'Last 2 min', 'Projected path']);
+  assert.equal(d2.finish.rows[1][2], 'The order book is not connected.');
+  assert.deepEqual(d2.finish.record, { n: 0, right: null, market: null, need: 30, at: '2 minutes left' });
+  // sigma (plan §10): the σ$ the Finish score uses, so its "typical move" is sigma·√(seconds left, effective)
+  const typical = +d2.finish.rows[0][2].match(/about \$([\d,]+)/)[1].replace(',', '');
+  assert.ok(d2.sigma > 0 && Math.abs(d2.sigma * Math.sqrt(effSeconds(d2.end - d2.now)) - typical) <= 1, `${d2.sigma} vs ${typical}`);
+  // aids: in a BTC panel's state with the shipped 5m record; none on ETH
+  const panel = e.port('panel', url);
+  await panel.say({ t: 'hello', v: 1, visible: true, url });
+  await step(e);
+  const ps = panel.last();
+  assert.ok(ps.aids.project?.center.length > 1 && ps.aids.project.frozen === false, 'a live projection');
+  assert.deepEqual(ps.aids.record, { waves: JSON.parse(AID_RECORDS).waves['5m'], project: JSON.parse(AID_RECORDS).project['5m'] });
+  const eth = `https://polymarket.us/event/${pageSlugOf('eth', '5m', start)}`, ep = e.port('panel', eth), ed = e.port('deck', eth);
+  await ep.say({ t: 'hello', v: 1, visible: true, url: eth });
+  await ed.say({ t: 'hello', v: 1, visible: true, url: eth, open: false });
+  await step(e, 2);
+  assert.equal(ep.last().aids, null);
+  assert.deepEqual(decks(ed).map((d) => d.status), ['eth'], 'one message on ETH, folded or not');
+  // a refusal while only the deck needs TRADE drops the deck's, never the recorder's
+  pm.onmessage({ data: JSON.stringify({ error: 'refused' }) });
+  await step(e);
+  assert.deepEqual([tradeSlugs(pm), decks(deck).at(-1).feeds.trades], [[], 'refused']);
+  await new Promise((ok) => F.onMessage({ t: 'eng.settings', settings: { record: true } }, { id: 'ext' }, ok));
+  await step(e);
+  assert.ok(tradeSlugs(pm).includes(slug) && tradeSlugs(pm).length > 1, 'the recorder still gets TRADE');
+  // folded: the feeds stay 60 s, then close
+  await deck.say({ t: 'deck', open: false });
+  const k = decks(deck).length;
+  await step(e, 30);
+  assert.ok(venues().every((x) => !x.closed));
+  assert.equal(decks(deck).length, k, 'a folded deck gets nothing');
+  await step(e, 31);
+  assert.ok(venues().every((x) => x.closed), 'closed 60 s after the fold');
+  const n = venues().length;
+  await step(e, 3);
+  assert.equal(venues().length, n, 'and not reopened');
+
+  // the reverse: a refusal while only the recorder needs TRADE leaves a deck opened later alone
+  F.settings = { record: true };
+  e = await engine();
+  const d3 = e.port('deck', url);
+  await d3.say({ t: 'hello', v: 1, url, visible: true, open: false });
+  const pm2 = await openPm(e);
+  assert.ok(tradeSlugs(pm2).length > 1 && !tradeSlugs(pm2).includes(undefined));
+  pm2.onmessage({ data: JSON.stringify({ error: 'refused' }) });
+  await step(e);
+  assert.deepEqual(tradeSlugs(pm2), []);
+  await d3.say({ t: 'deck', open: true });
+  await step(e, 2);
+  assert.deepEqual([tradeSlugs(pm2), decks(d3).at(-1).feeds.trades], [[slug], 'live']);
+
+  // the Finish score is graded once, at 2 minutes left in a 5m window, with all four readings live and the odds known (no
+  // key: public odds), into the grades store; the result completes it and the next window's record counts it
+  F.key = false; F.settings = null;
+  const s0 = F.sockets.length, own = () => venues().filter((x) => F.sockets.indexOf(x) >= s0); // this engine's exchange sockets
+  e = await engine();
+  shift = (start + 150) * 1000 - realNow();
+  const d4 = e.port('deck', url);
+  await d4.say({ t: 'hello', v: 1, url, visible: true, open: true });
+  await step(e);
+  const liveBook = () => { // the newest Coinbase socket opens with a one-level book and stays live: no walls, "No big orders …"
+    const cb = venues().filter((x) => /coinbase/.test(x.url)).at(-1);
+    cb.readyState = 1; cb.onopen();
+    cb.onmessage({ data: JSON.stringify({ type: 'snapshot', product_id: 'BTC-USD', bids: [['44900', '2']], asks: [['45100', '2']] }) });
+    F.everySecond = () => cb.onmessage({ data: '{"type":"heartbeat"}' });
+  };
+  liveBook();
+  await step(e, 6);
+  const g0 = decks(d4).at(-1);
+  assert.deepEqual([g0.feeds.coinbase, g0.finish.rows[1][2], F.db.grades?.size ?? 0], ['live', 'No big orders sit between BTC and the price to beat.', 0]);
+  await step(e, 24); // through 120 s left, the book live for 29 s
+  const row = F.db.grades.get(slug);
+  assert.deepEqual([row.horizon, row.at, row.finish.live, row.upWon, typeof row.finish.marketUp], ['5m', start + 180, true, null, 'number']);
+  await step(e, 10);
+  assert.equal(F.db.grades.size, 1, 'graded once');
+  F.everySecond = null;
+  shift = (start + 300 + 8) * 1000 - realNow(); // the close's 1 s average lands 3 s after the end
+  await step(e, 3);
+  assert.equal(F.db.grades.get(slug).upWon, 45000 + 40 * Math.sin((start + 299) / 97) >= 45000 + 40 * Math.sin((start - 1) / 97) ? 1 : 0);
+  // closed (plan §10, the panel's settling phase): the clock, the line and the columns stop at the close. This deck was last
+  // open at start + 190, so its reading at the close is unknown: no score, no NOW, walls or TRADED (never the book after it)
+  const dc = decks(d4).at(-1);
+  assert.deepEqual([dc.status, dc.now, dc.px.at(-1)[0], dc.book.add.from + dc.book.add.cols.length], ['closed', start + 300, start + 300, (300 + 180) / 3 + 1]);
+  assert.deepEqual([dc.finish, dc.book.now, dc.book.walls, dc.book.traded, dc.book.tradedTotal], [null, null, [], null, null]);
+  const next = `https://polymarket.us/event/${pageSlugOf('btc', '5m', start + 300)}`;
+  await d4.say({ t: 'url', url: next });
+  await step(e, 2);
+  assert.equal(decks(d4).at(-1).finish?.record.n ?? 1, row.finish.score === 50 ? 0 : 1);
+  // a book live for under 15 s at the checkpoint cannot see a wall yet: that window is not graded
+  shift = (start + 300 + 168) * 1000 - realNow();
+  await step(e, 2); // the jump stalls the old socket, which reconnects
+  liveBook();
+  await step(e, 16); // through 120 s left, the book live for 10–14 s
+  assert.deepEqual([decks(d4).at(-1).feeds.coinbase, F.db.grades.has(slugOf('btc', '5m', start + 300))], ['live', false]);
+  // open across the close, the deck keeps its last reading (end − 1): the score, and the book's NOW, walls and TRADED
+  const end2 = start + 600;
+  await step(e, end2 + 2 - (start + 486));
+  const ds = decks(d4), [b4, cl] = [ds.findLast((d) => d.now < end2), ds.at(-1)];
+  assert.deepEqual([b4.now, b4.status, cl.status, cl.now, cl.px.at(-1)[0] <= end2], [end2 - 1, 'ok', 'closed', end2, true]);
+  assert.ok(b4.finish && b4.book.now && b4.book.traded, 'a reading at the close');
+  assert.deepEqual([cl.finish, cl.book.now, cl.book.traded, cl.book.tradedTotal, cl.book.walls], [b4.finish, b4.book.now, b4.book.traded, b4.book.tradedTotal, b4.book.walls]);
+  assert.equal(cl.book.add.from + cl.book.add.cols.length, (300 + 180) / 3 + 1, 'no column after the close');
+  // a closed window needs no live book: with no deck on a window still to close, the feeds close 60 s after the close
+  await step(e, 60);
+  assert.ok(own().length && own().every((x) => x.closed), 'feeds closed 60 s after the close');
+  // the closed window keeps its columns: after a deck on a live window has pushed 400 more through the ring (book.js keeps
+  // 400), a full resend still has every column the deck had at the close
+  await d4.say({ t: 'visible', visible: true });
+  await step(e);
+  const atEnd = decks(d4).at(-1).book.cols;
+  assert.ok(atEnd.length === (300 + 180) / 3 + 1 && atEnd.filter(Boolean).length > 40, 'the full book at the close');
+  const d5 = e.port('deck', url), live5 = () => `https://polymarket.us/event/${pageSlugOf('btc', '5m', Math.floor(Date.now() / 300e3) * 300)}`;
+  await d5.say({ t: 'hello', v: 1, url: live5(), visible: true, open: true });
+  await step(e);
+  liveBook();
+  for (let i = 0, at = live5(); i < 400; i++) {
+    shift += 3000; F.everySecond(); e.tick(); await flush(2);
+    if (live5() !== at) { at = live5(); await d5.say({ t: 'url', url: at }); }
+  }
+  assert.ok(decks(d5).at(-1).feeds.coinbase === 'live' && decks(d5).at(-1).book.now, 'the live deck kept the book going');
+  await d4.say({ t: 'visible', visible: true });
+  await step(e);
+  assert.deepEqual(decks(d4).at(-1).book.cols, atEnd);
+  F.everySecond = null;
+  Date.now = realNow; F.settings = null; F.wsOpen = false; F.candles = false;
+}
+
+// a grade whose result was still out when the engine stopped: one written over 10 min after its close gets one try at the
+// official settlement at the next start; one over a day old gets none
+{
+  F.key = false;
+  const nowSec = Date.now() / 1000, old = slugOf('btc', '15m', Math.floor(nowSec / 900) * 900 - 3600), stale = slugOf('btc', '15m', Math.floor(nowSec / 900) * 900 - 2 * 86400);
+  const row = (slug) => ({ slug, horizon: '15m', at: 0, finish: { side: 'up', score: 60, marketUp: 0.6, live: true }, upWon: null });
+  F.db.grades = new Map([[old, row(old)], [stale, row(stale)]]);
+  F.settled = { [old]: 1, [stale]: 1 }; F.settleAsked.length = 0;
+  await engine();
+  await until(() => F.db.grades.get(old).upWon != null, 'grade completed');
+  assert.deepEqual([F.db.grades.get(old).upWon, F.db.results.get(old)?.official, F.settleAsked], [1, true, [old]]);
+  assert.equal(F.db.grades.get(stale).upWon, null);
+  F.db.grades.clear(); F.settled = {};
 }
 
 // settings: a service worker still starting is retried; the user's limits are used, never defaults

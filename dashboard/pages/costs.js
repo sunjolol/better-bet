@@ -7,7 +7,7 @@ import { fee } from '../../lib/math.js';
 import { sinceDays } from '../data.js';
 
 const { fmt } = globalThis;
-const RANGES = [{ value: '7d', label: '7d' }, { value: '30d', label: '30d' }, { value: 'all', label: 'All' }];
+const RANGES = [{ value: '7d', label: '7 days' }, { value: '30d', label: '30 days' }, { value: 'all', label: 'All time' }];
 const DAYS = { '7d': 7, '30d': 30 };
 // 35¢ counts as cheap and 65¢ as favorite, as in the tags; ±1e-9 because entry = cost/qty can land a hair off the cent
 const E = 1e-9, BUCKETS = [[0, 0.2, '0–20¢'], [0.2, 0.35 + E, '20–35¢'], [0.35 + E, 0.65 - E, '35–65¢'], [0.65 - E, 0.8, '65–80¢'], [0.8, 1.01, '80–100¢']];

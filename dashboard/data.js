@@ -2,7 +2,7 @@
 // dashboard.html?dev reads dev/dashboard-fixture.json instead (no engine, nothing written), for screenshots.
 import { buildBets } from '../lib/journal.js';
 import { getAll } from '../engine/db.js';
-import { tagBets, effectiveTheta, isUnresolved } from '../engine/stats.js';
+import { tagBets, effectiveTheta, isUnresolved, dayOf, sliceKey } from '../engine/stats.js';
 
 const { fmt } = globalThis;
 export const DEV = new URLSearchParams(location.search).has('dev');
@@ -41,16 +41,26 @@ export async function loadData({ limits, now = Date.now() }) {
 // Fee coefficient: the engine's live value, else computed from the stored fills.
 export const thetaOf = (state, fills) => state?.theta?.value ?? effectiveTheta(fills).value;
 
-// Start (ms) of the trading day `days − 1` days before today's: 1 = today, 7 = the last 7 trading days.
-export const sinceDays = (now, days) => fmt.nextDayStart(now) - days * 86400e3;
+// Start (ms) of the trading day `days − 1` days before today's: 1 = today, 7 = the last 7 trading days. Counted in
+// calendar days, not 24-hour steps, so a DST change in the range still starts it at 6 AM: the 6 AM after the local noon
+// of the day before the first one.
+export const sinceDays = (now, days) => {
+  const [y, m, d] = fmt.dayKey(now).split('-').map(Number);
+  return fmt.nextDayStart(new Date(y, m - 1, d - days, 12).getTime());
+};
 export const RANGE_DAYS = { today: 1, '7d': 7, '30d': 30, all: null };
 
 // f: {range: 'today'|'7d'|'30d'|'all', asset: 'all'|'btc'|…|'other', horizons: [], outcomes: ['won','lost'],
-// closedBy: ['sold','held'], tags: []}. Within a group any pressed chip matches; empty groups do not filter.
+// closedBy: ['sold','held'], tags: [], days: null|['2026-12-12', …], only: null|{kind, value, label}}.
+// Within a group any pressed chip matches; empty groups do not filter. days (calendar trading-day keys) replaces the
+// range. only is one Stats slice (kind 'hour'|'weekday'|'price'|'market', value = its slicesBy key); plain data so it
+// can travel through a route.
 export function filterBets(bets, f, now) {
-  const from = RANGE_DAYS[f.range] ? sinceDays(now, RANGE_DAYS[f.range]) : 0;
+  const from = !f.days && RANGE_DAYS[f.range] ? sinceDays(now, RANGE_DAYS[f.range]) : 0;
   const any = (list, ok) => !list?.length || list.some(ok);
   return bets.filter((b) => b.t0 >= from
+    && (!f.days || f.days.includes(dayOf(b)))
+    && (!f.only || sliceKey(f.only.kind, b) === f.only.value)
     && (!f.asset || f.asset === 'all' || (f.asset === 'other' ? !b.market : b.market?.asset === f.asset))
     && any(f.horizons, (hz) => b.market?.horizon === hz)
     && any(f.outcomes, (o) => (o === 'won' ? b.pnl > 0 : b.pnl < 0))

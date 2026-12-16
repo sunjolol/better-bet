@@ -1,10 +1,13 @@
-// Market lab (#lab): the historical base rates from data/base-rates.json as a minutes-left × ask-price grid, plus a CELL card.
+// Market lab (#lab/base): the historical base rates from data/base-rates.json as a minutes-left × ask-price grid, plus a CELL card.
+// #lab (or #lab/builder) is the Strategy builder (builder.js), the default view; a "Strategy builder | Base rates" switch
+// in the page head picks the view.
 // Every cell is shaded: hue = sign, depth = size (ui.js heat). How much to trust it is a separate signal (spec C2, T10):
 // conf = n ≥ 100 and the 90% range clear of zero; unclear = n ≥ 100 but the range crosses zero (or too few wins or
 // losses); thin = n < 100, faded with a dashed edge. Themes style the three as materials. Cells where the user has
 // 5+ completed bets get a corner dot.
 import { h, card, segmented, dayNoon, heat } from '../ui.js';
 import { grid } from '../../engine/baserates.js';
+import { mountBuilder } from './builder.js';
 
 const { cents, pct, num, date } = globalThis.fmt;
 const MIN_N = 100;
@@ -107,8 +110,29 @@ const edgeOf = (c, askLo) => c.win - (askLo + 0.025);
 const trustOf = (c) => (c.n < MIN_N ? 'thin' : !c.few && (c.hi < 0 || c.lo > 0) ? 'conf' : 'unclear');
 const signed1 = (v) => cents(v, { sign: true, dp: 1 }).replace('¢', ''); // "−3.1": the unit is in the legend
 
-export async function mount(root, ctx) {
+let rootEl = null, shown = null, refocus = false;
+export function mount(root, ctx) {
   adoptCss();
+  rootEl = root;
+  return show(ctx);
+}
+
+// The view from the route (#lab/base, else the builder), with the switch that changes the route.
+function show(ctx) {
+  const which = ctx.route.arg === 'base' ? 'base' : 'builder';
+  if (which === shown && rootEl.childElementCount) return;
+  shown = which;
+  ctx.head.tools.replaceChildren(segmented({
+    label: 'View', value: which, onChange: (v) => { refocus = true; ctx.go(v === 'base' ? '#lab/base' : '#lab'); },
+    options: [{ value: 'builder', label: 'Strategy builder' }, { value: 'base', label: 'Base rates' }],
+  }));
+  if (refocus) ctx.head.tools.querySelector('[aria-pressed="true"]')?.focus(); // a keyboard user stays on the switch
+  refocus = false;
+  rootEl.replaceChildren();
+  return which === 'builder' ? mountBuilder(rootEl, ctx) : mountBase(rootEl, ctx);
+}
+
+async function mountBase(root, ctx) {
   bets = ctx.data.bets;
   els = {
     lead: h('p', { class: 'lab-lead num' }),
@@ -126,14 +150,14 @@ export async function mount(root, ctx) {
         els.lead,
         els.grid,
         els.legend,
-        h('div', { class: 'lab-note' }, 'About 1 square in 20 looks good by luck alone. A clear green square is a lead to watch, not an edge.'),
+        h('div', { class: 'lab-note' }, 'About 1 square in 20 looks good by luck alone. A clear green square is a lead to recheck on later windows.'),
         els.note,
       ],
     }),
     card({ title: 'This square', span: 4, body: els.cell, cls: 'lab-side', tip: 'This square\nThe square you clicked: how often it won, the result a share after fees, how sure that is, and how high the bid later went.' }),
   );
   try {
-    rates ??= await (await fetch(chrome.runtime.getURL('data/base-rates.json'))).json();
+    rates ??= await (await fetch(globalThis.chrome?.runtime?.getURL?.('data/base-rates.json') ?? 'data/base-rates.json')).json(); // ?dev: served outside the extension
   } catch {
     els.grid.replaceChildren(h('div', { class: 'lab-note' }, 'Could not read data/base-rates.json.'));
     return;
@@ -151,7 +175,8 @@ export async function mount(root, ctx) {
   draw();
 }
 
-export function update(ctx, what) { // only the corner dots (the user's own bets) change
+export function update(ctx, what) { // the route picks the view; otherwise only the corner dots (the user's own bets) change
+  if (what === 'route') return show(ctx);
   if (what !== 'data') return;
   bets = ctx.data.bets;
   if (rates && els?.grid.isConnected) draw();
@@ -276,7 +301,7 @@ function drawCell(g) {
   const pos = (v) => ((v + span) / (2 * span)) * 100, x = (v) => `${pos(v)}%`;
   const verdict = trust === 'thin' ? [`Too few windows to tell: fewer than ${MIN_N}.`, '']
     : c.hi < 0 && !c.few ? ['Lost money after fees: the whole likely range is below 0.', 'neg']
-      : c.lo > 0 && !c.few ? ['A lead to watch, not an edge: the range is above 0, but 1 square in 20 looks this good by luck.', 'pos']
+      : c.lo > 0 && !c.few ? ['A lead to recheck: the range is above 0, and 1 square in 20 looks this good by luck alone.', 'pos']
         : ['No clear edge: the likely range crosses 0, or too few wins or losses to tell.', ''];
   const touches = Object.entries(c.touchFloor || {}).map(([k, v]) => [Number(k), v]).filter(([k]) => k > askLo + 0.05 - 1e-9).sort((a, b) => a[0] - b[0]);
   const R = 52, C = 2 * Math.PI * R;

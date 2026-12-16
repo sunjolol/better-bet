@@ -27,6 +27,8 @@
     bell: `<path ${S} d="M4.25 11.25V7.5a3.75 3.75 0 0 1 7.5 0v3.75l1 1.25h-9.5zM6.75 13.75h2.5"/>`,
     minus: `<path ${S} d="M4 8h8"/>`,
     plus: `<path ${S} d="M4 8h8M8 4v8"/>`,
+    waves: `<path ${S} d="M1.5 12.5 4.5 7.5 6.5 10 10 3.5 12 7 14.5 4"/>`,
+    project: `<path ${S} d="M1.5 11 4.5 8.5 6.5 9.5"/><path ${S} stroke-dasharray="1.6 2" d="M6.5 9.5 9 7 11 8.5 14.5 4.5"/>`,
   };
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   function svg(name, { size = 16, label = '' } = {}) {

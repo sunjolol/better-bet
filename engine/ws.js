@@ -1,7 +1,8 @@
 // Signed market-data WebSocket, opened from the offscreen document. A browser socket cannot set headers, so before every
 // attempt the service worker installs a DNR session rule with freshly signed headers (sw.wsHeaders) and drops it on open
 // or error (sw.wsClear). The server caps subscriptions per socket, so at most two are live: one MARKET_DATA over every
-// watched or recorded slug and one TRADE over the recorded slugs, each replaced on its own when its list changes.
+// watched or recorded slug and one TRADE over the recorded slugs and those of open decks (their Big trades), each replaced on
+// its own when its list changes.
 import { parseMarket } from '../lib/markets.js';
 
 const WS_URL = 'wss://api.polymarket.us/v1/ws/markets';

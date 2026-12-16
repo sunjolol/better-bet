@@ -5,6 +5,13 @@
 :host {
   --pt-raise: -4px -4px 10px var(--fr-sl), 5px 6px 13px var(--fr-sd), inset 1px 1px 0 rgba(255, 255, 255, 0.75);
   --pt-well: inset 3px 3px 7px rgba(130, 152, 194, 0.42), inset -3px -3px 7px rgba(255, 255, 255, 0.85);
+  /* reading aids, dark enough to read on the light well (text 4.5:1 and up); light plates under chips and labels.
+     Waves in olive-yellow, 49° of hue from Down #8f4708 (dark amber sat 32° from it, at the same lightness) */
+  --aid-wave: #665c00;
+  --aid-wave-hi: #544c00;
+  --aid-proj: #5b3fd6;
+  --aid-proj-hi: #4a2fc4;
+  --aid-plate: #f3f6fb;
 }
 
 .pmh {
@@ -31,6 +38,11 @@
 .pick:hover, .pick[aria-expanded="true"], .btn:hover { background: linear-gradient(145deg, #f8fafe, #e6edf7); }
 .btn:active { box-shadow: var(--fr-press-sm); }
 .txt:hover { background: rgba(255, 255, 255, 0.55); }
+.ak { border-radius: var(--r-pill); color: var(--text-2); background: var(--fr-surf-btn); box-shadow: var(--fr-raise-xs); }
+.ak:hover { color: var(--fr-ink); background: linear-gradient(145deg, #f8fafe, #e6edf7); }
+.ak i { background: var(--fr-track); box-shadow: var(--fr-press-xs); }
+.ak[aria-pressed="true"] { background: var(--fr-well); box-shadow: var(--fr-press-xs); }
+.hd-sep { background: rgba(130, 152, 194, 0.45); box-shadow: 1px 0 0 rgba(255, 255, 255, 0.8); }
 .menu { border: 0; border-radius: 16px; background: var(--fr-surf); box-shadow: var(--fr-raise-sm); }
 .menu button { border-radius: 10px; }
 .menu button[aria-checked="true"] { background: var(--fr-well); box-shadow: var(--fr-press-xs); color: var(--fr-ink); }

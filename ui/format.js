@@ -5,7 +5,7 @@
 //   node test      : await import('../ui/format.js')
 // then use globalThis.fmt. Negatives use U+2212 (−). Missing values (null, undefined, NaN, ±Infinity) render as an em dash.
 //
-// Units (convert at the call site): clock, clockShort, date, ago, dayKey, nextDayStart take epoch ms;
+// Units (convert at the call site): clock, clockSec, clockShort, date, ago, dayKey, nextDayStart take epoch ms;
 // countdown takes seconds; timeRange takes epoch seconds; age and duration take a length in ms.
 // Every wall-clock time and date is shown in the computer's own time zone (TZ, labelled ZONE, e.g. "CT"), and the
 // trading day turns at 6:00 AM in it. polymarket.us labels its windows in ET, so the panel can read an hour off the page.
@@ -114,16 +114,18 @@
     return now - ts < 5000 ? 'just now' : `${age(now - ts)} ago`;
   }
 
-  // Elapsed time for session clocks: duration(42*60e3) "42m" · (72*60e3) "1h 12m" · (30e3) "<1m"
+  // Elapsed time for session clocks: duration(42*60e3) "42 min" · (72*60e3) "1 hr 12 min" · (30e3) "under 1 min"
   function duration(ms) {
     if (!ok(ms)) return DASH;
     const m = Math.floor(Math.max(0, ms) / 60000);
-    if (m < 1) return '<1m';
-    return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+    if (m < 1) return 'under 1 min';
+    return m < 60 ? `${m} min` : `${Math.floor(m / 60)} hr ${m % 60} min`;
   }
 
   // Local wall-clock time: clock(ms) "5:10 PM". Add " " + fmt.ZONE once per surface.
   const clock = (ms) => (ok(ms) ? new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: TZ }) : DASH);
+  // With seconds: clockSec(ms) "12:51:35 PM"
+  const clockSec = (ms) => (ok(ms) ? new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', timeZone: TZ }) : DASH);
   // Short local time without AM/PM, for dense rows: clockShort(ms) "5:10"
   const clockShort = (ms) => (ok(ms) ? clock(ms).replace(/\s?[AP]M$/, '') : DASH);
 
@@ -180,6 +182,6 @@
   globalThis.fmt = Object.freeze({
     MINUS, DASH, TZ, ZONE, DAY_START_HOUR,
     money, moneyShort, gap, cents, pct, countdown, sigma, lead, age, ago, duration,
-    clock, clockShort, timeRange, date, dayKey, nextDayStart, usd, qty, num, theta, units,
+    clock, clockSec, clockShort, timeRange, date, dayKey, nextDayStart, usd, qty, num, theta, units,
   });
 })();

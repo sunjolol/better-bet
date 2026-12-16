@@ -464,7 +464,7 @@ const ids = (fired) => fired.map((f) => `${f.ruleId}/${f.tier}`);
   assert.equal(run(session(59)).events.length, 0);
   m = session(60); r = run(m);
   assert.deepEqual(ids(r.fired), ['reality_check/caution']); assert.equal(r.fired[0].alertId, 'reality_check'); assert.equal(r.fired[0].title, 'Session check');
-  v = top(m); assert.deepEqual([v.text, v.ack.label], ['1h 00m session', 'Got it']);
+  v = top(m); assert.deepEqual([v.text, v.ack.label], ['1 hr 0 min session', 'Got it']);
   act(m, { action: 'ack', key: v.ack.key });
   assert.equal(top(m).id, 'calm'); // acked reality checks clear
   const m89 = session(89); m89.guard = m.guard; assert.equal(run(m89).fired.length, 0);
@@ -522,7 +522,7 @@ const ids = (fired) => fired.map((f) => `${f.ruleId}/${f.tier}`);
   assert.equal(top(m).id, 'fee_budget');
   assert.equal(top(cd(S0 + 160)).tier, 'info');
   v = top(model({ now: at(S0 + 400), bets: betsOf([win(0)]) }));
-  assert.deepEqual([v.id, v.tier, v.icon, v.text, v.figure], ['calm', 'calm', 'dot', 'Session 6m · 1 bet', '']);
+  assert.deepEqual([v.id, v.tier, v.icon, v.text, v.figure], ['calm', 'calm', 'dot', 'Session 6 min · 1 bet', '']);
   assert.equal(top(model({ now: at(S0 + 3000), bets: betsOf([win(0), win(1)]) })).text, '2 bets today');
   assert.equal(top(model({ now: at(S0) })).text, 'No bets today');
   // count: two revenge bets at once -> ×2
@@ -610,7 +610,7 @@ const ids = (fired) => fired.map((f) => `${f.ruleId}/${f.tier}`);
   m.lockSamples[M0.slug] = []; assert.deepEqual([ST.lockInOf(m, M0, nowSec(m)).n, ST.lockInOf(m, M0, nowSec(m)).flipGap], [0, 0]);
   assert.equal(ST.lockInOf(m, M0, end - 61), null);
 
-  // chart: step, windowing (a 5 s gap gives null), centering without a line
+  // chart: step, windowing (a 5 s gap gives null), the y-range
   const samples = [];
   for (let t = start - 200; t <= start + 100; t++) if (t < start + 40 || t > start + 47) samples.push({ t, px: ptb + (t - start) / 10 });
   const ch = ST.chartOf(samples, M0, 'live', ptb, start + 100.5, [], false);
@@ -618,9 +618,41 @@ const ids = (fired) => fired.map((f) => `${f.ruleId}/${f.tier}`);
   // seconds 40–47 are missing: the points at 40 and 42 s still find second 39 within 5 s, 44 and 46 s do not
   near(ch.px[0], ptb); near(ch.px[20], ptb + 3.9, 1e-6); near(ch.px[21], ptb + 3.9, 1e-6); assert.equal(ch.px[22], null); assert.equal(ch.px[23], null); near(ch.px[24], ptb + 4.8, 1e-6);
   assert.equal(ch.px.filter((x) => x == null).length, 2);
-  near(ch.yMax - ptb, ptb - ch.yMin); near(ch.yMax - ptb, Math.max(1.25 * 10, ptb * 0.00015));
-  const cn = ST.chartOf(samples, M0, 'live', null, start + 100.5);
-  near((cn.yMax + cn.yMin) / 2, cn.px.filter((x) => x != null).reduce((s, x) => s + x, 0) / cn.px.filter((x) => x != null).length, 1e-6);
+  // BTC: one range shared with the aids (plan §3.1): px ∪ the Waves box ∪ the Project center ∪ the price to beat, padded 15%
+  // of the span, rounded out to $5 from the price to beat. px is ptb … ptb + 10 here, and the floor is ± ptb·0.00015 ($7.20):
+  // top 10, bottom −7.20, pad 2.58 -> −10 … +15
+  near(ch.yMin - ptb, -10, 1e-6); near(ch.yMax - ptb, 15, 1e-6);
+  // the box and the center widen it (top 52, bottom −40, pad 13.8 -> −55 … +70); the band and the faint paths never do, and
+  // chartOf gets no toggles, so turning an aid off cannot rescale the chart
+  const aidsAt = (band) => ({ waves: { target: [ptb - 40, ptb - 31] }, project: { center: [ptb + 2, ptb + 52], lo: [ptb - band], hi: [ptb + band], paths: [[ptb + band]] } });
+  const ca = ST.chartOf(samples, M0, 'live', ptb, start + 100.5, [], false, [], aidsAt(500));
+  near(ca.yMin - ptb, -55, 1e-6); near(ca.yMax - ptb, 70, 1e-6);
+  assert.deepEqual([ST.chartOf(samples, M0, 'live', ptb, start + 100.5, [], false, [], aidsAt(5)).yMin, ST.chartOf(samples, M0, 'live', ptb, start + 100.5, [], false, [], aidsAt(5)).yMax], [ca.yMin, ca.yMax]);
+  // the box counts only while its near edge is within the range BTC reaches 8 times in 10 before the close (plan §10):
+  // σ$ $4 and 24 s left reach 1.2816·4·√30 = $28.08 from BTC (the line ends at ptb + 10). A final-minute box $259–$396
+  // above, or a wave 3 box $140 past BTC with 3:20 left, no longer squashes the line
+  const box = (lo, hi, t = end - 24, sig = 4) => { const c = ST.chartOf(samples, M0, 'final', ptb, t, [], false, [], { waves: { target: [ptb + lo, ptb + hi] }, project: null }, sig); return [c.yMin - ptb, c.yMax - ptb]; };
+  assert.deepEqual(box(259, 396), [-10, 15]); // left out: the range is the line's own
+  assert.deepEqual(box(60, 70), [-10, 15]); // near edge $50 away: out (3 typical moves, the old rule, let it in)
+  assert.deepEqual(box(30, 40), [-15, 50]); // near edge $20 away: top 40, bottom −7.20, pad 7.08
+  assert.deepEqual([box(38, 45)[1], box(39, 45)[1]], [55, 15]); // near edge $28 counts, $29 does not
+  // chart.box says which (the panel's steady scale lets a box's room go once it stops counting); no box: false
+  const counted = (lo, hi) => ST.chartOf(samples, M0, 'final', ptb, end - 24, [], false, [], { waves: { target: [ptb + lo, ptb + hi] }, project: null }, 4).box;
+  assert.deepEqual([counted(38, 45), counted(39, 45), ST.chartOf(samples, M0, 'live', ptb, start + 100.5).box], [true, false, false]);
+  assert.deepEqual([box(-25, -18), box(-25, -18.5)], [[-35, 20], [-10, 15]]); // below BTC: the near edge is the top
+  assert.deepEqual(box(0, 300), [-55, 350]); // BTC inside the box: always counts
+  assert.deepEqual(box(259, 396, start + 100.5, 10), [-10, 15]); // 200 s left at σ$ $10 reach $181: $249 away is out
+  assert.deepEqual(box(259, 396, start + 100.5, 20), [-70, 460]); // at σ$ $20 they reach $362: it counts
+  assert.deepEqual(box(259, 396, end - 24, null), [-70, 460]); // no σ$ yet: no limit
+  // no price to beat yet: the same rule around the mean of the line, so every point is inside and the ends are $5 steps from it
+  const cn = ST.chartOf(samples, M0, 'live', null, start + 100.5), vn = cn.px.filter((x) => x != null), mn = vn.reduce((s, x) => s + x, 0) / vn.length;
+  assert.ok(cn.yMin <= Math.min(...vn) && cn.yMax >= Math.max(...vn));
+  near(((cn.yMax - mn) / 5) % 1, 0, 1e-6); near(((mn - cn.yMin) / 5) % 1, 0, 1e-6);
+  // ETH keeps the symmetric range around the price to beat (or the line's mean) and ignores aids
+  const E0 = parseMarket('cpceth-eth-updown-5m-2026-12-12-2210z'), ce = ST.chartOf(samples, E0, 'live', ptb, start + 100.5, [], false, [], aidsAt(500));
+  near(ce.yMax - ptb, ptb - ce.yMin); near(ce.yMax - ptb, Math.max(1.25 * 10, ptb * 0.00015));
+  const cen = ST.chartOf(samples, E0, 'live', null, start + 100.5);
+  near((cen.yMax + cen.yMin) / 2, mn, 1e-6);
   const cp = ST.chartOf(samples, M0, 'pre', ptb, start - 30);
   assert.deepEqual([cp.t0, cp.t1, cp.step, cp.px.length], [start - 150, start, 1, 121]);
   assert.equal(ST.chartOf(samples, M0, 'settled', ptb, end + 30).px.length, 150);
@@ -650,6 +682,43 @@ const ids = (fired) => fired.map((f) => `${f.ruleId}/${f.tier}`);
   m.lockSamples[M0.slug] = [...Array(60)].map((_, i) => (i < 40 ? ptb - 30 : null));
   st = ST.buildPanelState(m, m.ports[0]);
   assert.deepEqual([st.phase, st.index.leader, st.index.basis], ['final', 'down', 'close']); near(st.index.gap, (40 * -30 + 20 * 10) / 60, 1e-6);
+
+  // aids (plan §3.1): BTC from the start on, read from the engine's per-slug cache, with the shipped record for the window's
+  // length; the chart's range takes in the box. Null before the start and on ETH.
+  {
+    const am = model({ now: (start + 100) * 1000 });
+    am.index.btc = { samples, avg: { [start - 1]: ptb }, sigma: 1e-4, okAt: am.now, fails: 0 };
+    const wv = { pivots: [], wave: '3', target: [ptb + 60, ptb + 70], invalid: { px: ptb - 5, dir: 'below' }, tip: { target: 'x', waves: {} } };
+    const rw = { n: 3527, hit: 0.5923, luck: 0.5929, from: '2026-10-13', to: '2026-12-12' }, rp = { n: 5637, right: 0.6984, market: 0.7458, from: '2026-10-13', to: '2026-12-12' };
+    am.aids = { [M0.slug]: { t: start + 100, waves: wv, project: null } };
+    am.aidRecords = { waves: { '5m': rw }, project: { '15m': rp } };
+    const as = ST.buildPanelState(am, am.ports[0]);
+    assert.deepEqual(as.aids, { waves: wv, project: null, record: { waves: rw, project: null } });
+    assert.ok(as.chart.yMax >= ptb + 70);
+    // σ$ reaches chartOf (1e-4 × BTC ≈ $4.8): a box $249 past BTC with 24 s left (reach $34) stays out of the range
+    am.now = (end - 24) * 1000; am.aids[M0.slug].waves = { ...wv, target: [ptb + 259, ptb + 396] };
+    assert.ok(ST.buildPanelState(am, am.ports[0]).chart.yMax < ptb + 259);
+    am.now = (start + 100) * 1000; am.aids[M0.slug].waves = wv;
+    delete am.aids; assert.deepEqual(ST.buildPanelState(am, am.ports[0]).aids, { waves: null, project: null, record: { waves: rw, project: null } });
+    am.now = (start - 30) * 1000; assert.equal(ST.buildPanelState(am, am.ports[0]).aids, null);
+    am.now = (start + 100) * 1000; am.index.eth = am.index.btc;
+    assert.equal(ST.buildPanelState(am, { ...am.ports[0], url: 'cpceth-eth-updown-5m-2026-12-12-2210z' }).aids, null);
+    // BTC 1h has no shipped record, so no aids (plan §0: every aid shows its record)
+    assert.equal(ST.buildPanelState(am, { ...am.ports[0], url: 'https://polymarket.us/event/btc-updown-1h-2026-12-12-2200z' }).aids, null);
+    // a deck port counts toward the watch set and live mode like a panel, but only on a window's page: elsewhere it shows
+    // nothing and never follows a series
+    am.ports = [{ id: 2, role: 'deck', url: M0.slug, visible: true, follow: 'btc-5m', open: false }];
+    assert.deepEqual(ST.watchOf(am).slugs, [M0.slug]); assert.equal(ST.feedsOf(am).brti.status, 'live');
+    am.ports[0].url = 'https://polymarket.us/portfolio';
+    assert.deepEqual([ST.watchOf(am).slugs, ST.feedsOf(am).brti.status], [[], 'off']);
+  }
+  // the Finish score's live record: graded rows with a result, per window length; a score of 50 leans nowhere
+  {
+    const g = (horizon, side, score, marketUp, upWon) => ({ slug: `s${++seq}`, horizon, at: 0, finish: { side, score, marketUp, live: true }, upWon });
+    const fr = ST.finishRecord([g('15m', 'up', 70, 0.6, 1), g('15m', 'down', 64, 0.7, 1), g('15m', 'up', 58, 0.6, 0), g('15m', 'up', 50, 0.9, 1), g('15m', 'up', 80, 0.5, null), g('5m', 'down', 61, 0.5, 0)]);
+    assert.deepEqual(fr, { '5m': { n: 1, right: 1, market: 0 }, '15m': { n: 3, right: 0.3333, market: 0.6667 } });
+    assert.deepEqual(ST.finishRecord([]), { '5m': { n: 0, right: null, market: null }, '15m': { n: 0, right: null, market: null } });
+  }
 
   // feeds thresholds
   const T = (start + 100) * 1000, F = (over) => ST.feedsOf(model({ now: T, ...over }));
@@ -756,7 +825,7 @@ const ids = (fired) => fired.map((f) => `${f.ruleId}/${f.tier}`);
       assert.deepEqual(Object.keys(a).sort(), Object.keys(b).sort(), `keys of ${p}`);
       for (const k of Object.keys(a)) shape(a[k], b[k], `${p}.${k}`);
     };
-    const NULLABLE = ['index', 'chart', 'lockIn', 'sides', 'value', 'position', 'result', 'cooldown', 'bars', 'stop', 'brk', 'session'];
+    const NULLABLE = ['index', 'chart', 'aids', 'lockIn', 'sides', 'value', 'position', 'result', 'cooldown', 'bars', 'stop', 'brk', 'session'];
     for (const [name, s] of Object.entries(states)) {
       const f = fx[name];
       assert.ok(f, `fixture ${name}`);
@@ -928,7 +997,7 @@ function fixtureStates() {
   // alert: on entry, again after dropping out and coming back, at most once a minute per window; never while muted
   const m = at(200);
   let f = A.detect(m).filter((x) => x.alertId === 'value_buy');
-  assert.deepEqual(f.map((x) => [x.title, x.message, x.pageSlug]), [['BTC 5m · value buy', 'Up 67% · 3:20 left · $40 from start', M0.pageSlug]]);
+  assert.deepEqual(f.map((x) => [x.title, x.message, x.pageSlug]), [['BTC 5m · value buy', 'Up 67% · 3:20 left · BTC $40 above the price to beat', M0.pageSlug]]);
   assert.equal(A.detect(m).filter((x) => x.alertId === 'value_buy').length, 0);
   m.books[slug] = { bids: [{ px: 0.30, qty: 10 }], offers: [{ px: 0.32, qty: 10 }], at: m.now };
   assert.equal(A.detect(m).filter((x) => x.alertId === 'value_buy').length, 0); // Down the favourite inside the minute: quiet

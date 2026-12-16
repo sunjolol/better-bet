@@ -2,7 +2,7 @@
 import './tz-et.mjs'; // before anything loads ui/format.js
 import assert from 'node:assert/strict';
 import { importSecret, signerFor, makeSigner } from '../lib/auth.js';
-import { DEFAULT_SETTINGS, withDefaults, changeLimit, setLimitOn, activeLimits, limitOn, isLooser, panelThemeOf } from '../lib/settings.js';
+import { DEFAULT_SETTINGS, DEFAULT_PANEL, withDefaults, changeLimit, setLimitOn, activeLimits, limitOn, isLooser, panelThemeOf, deckPaletteOf } from '../lib/settings.js';
 await import('../ui/format.js');
 const { fmt } = globalThis;
 const M = '−';
@@ -44,9 +44,10 @@ assert.equal(fmt.age(9200), '9s');
 assert.equal(fmt.age(125000), '2m');
 assert.equal(fmt.ago(1000, 3000), 'just now');
 assert.equal(fmt.ago(0, 12000), '12s ago');
-assert.equal(fmt.duration(42 * 60e3), '42m');
-assert.equal(fmt.duration(72 * 60e3), '1h 12m');
-assert.equal(fmt.duration(30e3), '<1m');
+assert.equal(fmt.duration(42 * 60e3), '42 min');
+assert.equal(fmt.duration(72 * 60e3), '1 hr 12 min');
+assert.equal(fmt.duration(60 * 60e3), '1 hr 0 min');
+assert.equal(fmt.duration(30e3), 'under 1 min');
 assert.equal(fmt.usd(47975.654), '$47,975.65');
 assert.equal(fmt.qty(1040.55), '1,040.55');
 assert.equal(fmt.qty(10), '10');
@@ -61,6 +62,8 @@ assert.deepEqual([fmt.TZ, fmt.ZONE], ['America/New_York', 'ET']);
 }
 assert.equal(fmt.timeRange(Date.UTC(2026, 11, 12, 22, 10) / 1000, Date.UTC(2026, 11, 12, 22, 15) / 1000), '5:10–5:15 PM');
 assert.equal(fmt.clockShort(Date.UTC(2026, 11, 12, 22, 10)), '5:10');
+assert.equal(fmt.clockSec(Date.UTC(2026, 11, 12, 17, 51, 35)), '12:51:35 PM');
+assert.equal(fmt.clockSec(null), '—');
 assert.equal(fmt.date(Date.UTC(2026, 11, 13, 3, 0)), 'Dec 12');
 // trading day = 6:00 AM to 6:00 AM ET (winter and summer)
 assert.equal(fmt.dayKey(Date.UTC(2026, 11, 12, 10, 59)), '2026-12-11');
@@ -193,6 +196,13 @@ assert.equal(panelThemeOf(withDefaults({ theme: 'classic', panelTheme: 'bogus' }
 assert.equal(withDefaults({ panelTheme: 'bogus' }).panelTheme, 'dashboard');
 assert.equal(withDefaults({}).record, false); // the recorder ships off (it keeps a signed socket open all day)
 assert.equal(withDefaults({ recorder: true }).record, false); // a stale `recorder: true` never switches it on
+// side colors: 'default' (blue/orange) or 'pm' (green/red); the deck follows them unless set on its own
+assert.deepEqual([withDefaults({}).palette, withDefaults({}).deckPalette], ['default', 'same']);
+assert.deepEqual([withDefaults({ palette: 'bogus' }).palette, withDefaults({ deckPalette: 'bogus' }).deckPalette], ['default', 'same']);
+assert.equal(deckPaletteOf(withDefaults({ palette: 'pm' })), 'pm');
+assert.equal(deckPaletteOf(withDefaults({ palette: 'pm', deckPalette: 'default' })), 'default');
+assert.equal(deckPaletteOf(withDefaults({ deckPalette: 'pm' })), 'pm');
+assert.deepEqual(DEFAULT_PANEL.aids, { waves: true, project: true }); // both aids show until the panel's keys turn them off
 
 // icons: every name renders, decorative by default, labelled on request
 await import('../ui/icons.js');

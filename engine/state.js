@@ -9,6 +9,7 @@ import { positionOf, holdings } from './position.js';
 import { withDefaults } from '../lib/settings.js';
 import { dayOf, dayStats, currentSession, isUnresolved } from './stats.js';
 import { verdictOf, barsOf, stopCardOf, cooldownOf } from './guardrails.js';
+import { sigUsd } from './aids.js';
 
 const SERIES = ['btc-5m', 'btc-15m', 'eth-5m', 'eth-15m'];
 const EVENT_URL = 'https://polymarket.us/event/';
@@ -24,6 +25,11 @@ function marketOf(p) {
   };
 }
 const seriesOf = (s) => (SERIES.includes(s) ? s : 'btc-5m');
+// a deck (content/deck.js, plan §3.5) shows a market like a panel: it counts toward the watch set and live mode, but only on
+// a window's page (deck.js connects on every polymarket.us page and never follows a series, so elsewhere it shows nothing)
+export const isView = (p) => p.role === 'panel' || (p.role === 'deck' && !!parseMarket(p.url));
+// Waves and Project only where data/aid-records.json has their record (plan §0: every aid shows its record)
+export const hasAids = (m) => m.asset === 'btc' && (m.horizon === '5m' || m.horizon === '15m');
 
 export function marketFor(ctx, nowSec) {
   const p = parseMarket(ctx?.url);
@@ -36,7 +42,7 @@ export function watchOf(model) {
   const nowSec = model.now / 1000, slugs = new Set(), assets = new Set();
   const add = (m) => { slugs.add(m.slug); assets.add(m.asset); };
   for (const p of model.ports) {
-    if (p.role !== 'panel') continue;
+    if (!isView(p)) continue;
     const { market: m } = marketFor(p, nowSec);
     add(m);
     if (nowSec < m.end && m.end - nowSec <= 90) add(parseMarket(slugOf(m.asset, m.horizon, m.end)));
@@ -73,14 +79,21 @@ function avg60(samples, to) {
 
 // Price to beat: the exact 1S value at start−1, else the 60 s average of raw samples before the start
 // (before the start: over the last 60 s), marked projected.
-function ptbOf(ix, market, phase, nowSec) {
+export function ptbOf(ix, market, phase, nowSec) {
   const exact = ix?.avg?.[market.start - 1];
   if (exact != null && phase !== 'pre') return { ptb: exact, projected: false };
   const { avg } = avg60(ix?.samples ?? [], phase === 'pre' ? Math.floor(nowSec) : market.start - 1);
   return avg != null ? { ptb: avg, projected: true } : { ptb: null, projected: false };
 }
 
-export function chartOf(samples, market, phase, ptb, nowSec, markers = [], projected = false, ups = []) {
+// y-range: BTC has one range the aids share (plan §3.1): px ∪ the Waves box ∪ the Project center ∪ the price to beat, padded
+// 15% of the span and rounded out to $5 from the price to beat. It never depends on the aid toggles (the panel's), so a toggle
+// never rescales. A floor of ± 0.015% keeps a flat line off a zero-height range. ETH keeps the symmetric range.
+// The box counts only while its near edge is within the range BTC reaches 8 times in 10 before the close,
+// 1.2816·σ$·√max(seconds left, 30) (plan §10, the Project band's rule), so a far box cannot squash the line; the panel
+// clips it at the edge and pins its label there. box: whether it counted (the panel's steady scale lets its room go once it
+// stops). sig: σ$ ($ per √s) or null.
+export function chartOf(samples, market, phase, ptb, nowSec, markers = [], projected = false, ups = [], aids = null, sig = null) {
   const pre = phase === 'pre';
   const t0 = pre ? Math.floor(nowSec) - 120 : market.start, t1 = pre ? market.start : market.end;
   const step = pre ? 1 : Math.ceil((market.end - market.start) / 150), win = Math.max(step, 5);
@@ -97,8 +110,18 @@ export function chartOf(samples, market, phase, ptb, nowSec, markers = [], proje
   }
   const vals = px.filter((x) => x != null);
   const c = ptb ?? (vals.length ? mean(vals) : samples.at(-1)?.px ?? 0);
-  const half = Math.max(1.25 * Math.max(0, ...vals.map((v) => Math.abs(v - c))), c * 0.00015) || 1;
-  return { t0, t1, step, px, up, ptb: ptb ?? null, projected: ptb != null && projected, yMin: c - half, yMax: c + half, markers };
+  let yMin, yMax, near = false;
+  if (market.asset === 'btc') {
+    const box = aids?.waves?.target ?? [], btc = vals.at(-1), reach = sig > 0 ? 1.2816 * sig * Math.sqrt(Math.max(market.end - nowSec, 30)) : Infinity;
+    near = box.length > 0 && btc != null && Math.max(0, box[0] - btc, btc - box[1]) <= reach;
+    const offs = [...vals, ...(near ? box : []), ...(aids?.project?.center ?? [])].map((v) => v - c), fl = c * 0.00015 || 1;
+    const top = Math.max(fl, ...offs), bot = Math.min(-fl, ...offs), pad = 0.15 * (top - bot);
+    [yMin, yMax] = [c + Math.floor((bot - pad) / 5) * 5, c + Math.ceil((top + pad) / 5) * 5];
+  } else {
+    const half = Math.max(1.25 * Math.max(0, ...vals.map((v) => Math.abs(v - c))), c * 0.00015) || 1;
+    [yMin, yMax] = [c - half, c + half];
+  }
+  return { t0, t1, step, px, up, ptb: ptb ?? null, projected: ptb != null && projected, yMin, yMax, box: near, markers }; // box: the Waves box counted
 }
 
 export function lockInOf(model, market, nowSec) {
@@ -128,7 +151,7 @@ export function lockInOf(model, market, nowSec) {
   };
 }
 
-const liveMode = (model) => model.ports.some((p) => p.role === 'panel') || model.bets.some((b) => openNow(b, model.now));
+const liveMode = (model) => model.ports.some(isView) || model.bets.some((b) => openNow(b, model.now));
 
 // market: the panel's window (its asset's index; its odds when there is no working key). Without it: the worst in use.
 export function feedsOf(model, market = null) {
@@ -141,7 +164,7 @@ export function feedsOf(model, market = null) {
   const { slugs, assets } = market ? { slugs: [market.slug], assets: [market.asset] } : watchOf(model);
   const okAt = Math.min(...(assets.length ? assets : ['btc']).map((a) => model.index[a]?.okAt ?? 0));
   // the index is polled every 5 s while no panel is visible and nothing is held (G8), so its thresholds stretch by 5 s
-  const fast = model.ports.some((p) => p.role === 'panel' && p.visible) || model.bets.some((b) => openNow(b, now));
+  const fast = model.ports.some((p) => isView(p) && p.visible) || model.bets.some((b) => openNow(b, now));
   const brti = !live ? OFF : model.gateway?.stopped ? { status: 'down', ageMs: okAt ? Math.round(now - okAt) : null } : byAge(okAt, fast ? 5000 : 10000, fast ? 15000 : 20000);
 
   // a window's book only moves while it trades (from about 90 s before its start to its end): otherwise the feed is off
@@ -307,10 +330,17 @@ export function buildPanelState(model, ctx) {
     margin: raw.closeAvg != null && raw.ptb != null ? raw.closeAvg - raw.ptb : null, mine: bet?.pnl != null ? { net: bet.pnl } : null,
   } : null;
   const ds = dayStats(model.bets, globalThis.fmt.dayKey(now)), tape = tapeBets(model);
+  // reading aids (plan §3.1): BTC 5m and 15m from the start on, read from main.js's per-slug cache; records shipped per window length
+  const ac = model.aids?.[slug], rec = model.aidRecords;
+  const aids = !hasAids(market) || phase === 'pre' ? null : {
+    waves: ac?.waves ?? null, project: ac?.project ?? null,
+    record: { waves: rec?.waves?.[market.horizon] ?? null, project: rec?.project?.[market.horizon] ?? null },
+  };
 
   return {
     v: 1, now, key: model.key, mode, follow: seriesOf(ctx?.follow), market, phase, clock, index,
-    chart: ix?.samples?.length ? chartOf(ix.samples, market, phase, ptb, nowSec, markers, projected, model.upHist?.[market.slug]) : null,
+    chart: ix?.samples?.length ? chartOf(ix.samples, market, phase, ptb, nowSec, markers, projected, model.upHist?.[market.slug], aids, sigUsd(ix.sigma, last.px, model.rates?.volByHour, nowSec)) : null,
+    aids,
     lockIn, sides: sidesOf(model, market, phase, feeds), value: valueFor(model, market, feeds), position, result, cooldown: cooldownOf(model),
     verdict: verdictOf(model, { holding: !!position, feeds }), bars: barsOf(model), stop: stopCardOf(model), brk: brkOf(model),
     tape: tape.slice(0, 12).map((b) => tapeRow(model, b, feeds)), tapeTotal: tape.length, log: logOf(model, market, nowSec, feeds),
@@ -332,4 +362,16 @@ export function buildDashState(model) {
     clockOffsetMs: Math.round(model.clockOffset || 0), audioBlocked: !!model.audioBlocked, dataVersion: model.dataVersion,
     rec: model.rec,
   };
+}
+
+// The Finish score's live record per window length (plan §3.4): grades with a result; a score of 50 leans nowhere.
+// right: the score's side won; market: the market's favorite at the checkpoint (Up chance ≥ 50%) won.
+export function finishRecord(rows) {
+  const r4 = (k, n) => (n ? Math.round((k / n) * 1e4) / 1e4 : null);
+  return Object.fromEntries(['5m', '15m'].map((h) => {
+    const xs = rows.filter((g) => g.horizon === h && g.upWon != null && g.finish?.score !== 50);
+    const right = xs.filter((g) => g.finish.side === (g.upWon ? 'up' : 'down')).length;
+    const market = xs.filter((g) => (g.finish.marketUp >= 0.5) === !!g.upWon).length;
+    return [h, { n: xs.length, right: r4(right, xs.length), market: r4(market, xs.length) }];
+  }));
 }

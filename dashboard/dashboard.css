@@ -29,7 +29,7 @@ h1, h2, h3, p { margin: 0; }
 .top-right { margin-left: auto; display: flex; align-items: center; gap: var(--sp-5); min-width: 0; }
 .top-right > * { flex: none; }
 .top-right > .shrink { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--sp-3); }
-.top-right .verdict { max-width: 100%; }
+.top-right .verdict { max-width: 100%; min-width: 0; overflow: hidden; } /* the figure never paints past the chip */
 .today-net { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; font-weight: var(--fw-semibold); }
 .today-net .lbl { color: var(--text-3); font-weight: var(--fw-medium); }
 .no-labels .feed-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -46,6 +46,7 @@ h1, h2, h3, p { margin: 0; }
 button.verdict { font-family: inherit; font-size: inherit; line-height: inherit; border: 0; background: transparent; cursor: pointer; }
 button.verdict:hover { background: var(--bg-2); color: var(--text-1); }
 .verdict .v-text { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.verdict.wrap .v-text { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.15; }
 .verdict .v-fig { flex: none; font-weight: var(--fw-medium); }
 .verdict .v-text + .v-fig::before { content: "·"; margin-right: var(--sp-2); }
 .verdict.tier-calm .ic, .verdict.tier-info .ic, .verdict.tier-break .ic { color: var(--text-3); }
@@ -77,8 +78,8 @@ button.verdict:hover { background: var(--bg-2); color: var(--text-1); }
 .page-tools { display: flex; align-items: center; gap: var(--sp-3); }
 .page-tz { margin-left: auto; color: var(--text-3); font-size: var(--fs-sm); white-space: nowrap; }
 .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--dash-gutter); align-items: start; }
-.span-3 { grid-column: span 3; } .span-4 { grid-column: span 4; } .span-6 { grid-column: span 6; }
-.span-8 { grid-column: span 8; } .span-12, .full { grid-column: 1 / -1; }
+.span-3 { grid-column: span 3; } .span-4 { grid-column: span 4; } .span-5 { grid-column: span 5; } .span-6 { grid-column: span 6; }
+.span-7 { grid-column: span 7; } .span-8 { grid-column: span 8; } .span-12, .full { grid-column: 1 / -1; }
 .stretch { align-self: stretch; }
 .kpis { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--dash-gutter); }
 .kpis.k4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -271,13 +272,50 @@ select.sel {
 /* ---------- journal ---------- */
 .filters { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-6); }
 .filter { display: flex; align-items: center; gap: var(--sp-2); }
-.summary { display: flex; align-items: flex-end; gap: var(--sp-6); flex-wrap: wrap; }
+.summary { display: flex; align-items: baseline; gap: var(--sp-6); flex-wrap: wrap; }
+.summary .trio, .summary .trio.lead { align-items: flex-start; } /* labels in one row */
 .trio { display: flex; }
 .trio > div { padding: 0 var(--sp-6); border-left: 1px solid var(--line); }
 .trio > div:first-child { padding-left: 0; border-left: 0; }
 .trio .val { margin-top: 4px; font-size: var(--fs-lg); line-height: var(--lh-lg); font-weight: var(--fw-semibold); white-space: nowrap; }
-.summary .facts-line { margin-left: auto; color: var(--text-2); white-space: nowrap; }
-.summary .exports { display: flex; gap: var(--sp-2); }
+.summary .scope { margin-left: -8px; font-size: var(--fs-sm); line-height: 16px; color: var(--text-2); white-space: nowrap; }
+.summary .scope b { font-weight: var(--fw-semibold); color: var(--text-1); }
+.summary .exports { margin-left: auto; display: flex; gap: var(--sp-2); }
+.range-box { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.chip.rm { gap: 6px; border: 0; font-family: inherit; cursor: pointer; }
+.chip.rm:hover { color: var(--text-1); }
+
+/* P&L calendar: a month of trading days from Sunday, the week in the 8th column */
+.cal-head { display: flex; align-items: center; gap: 12px; height: 34px; margin-bottom: 18px; }
+.cal-head .mo { min-width: 168px; text-align: center; font-size: 22px; line-height: 28px; font-weight: 300; color: var(--text-1); }
+.cal-head .mnet { margin-left: 16px; white-space: nowrap; font-size: 20px; line-height: 26px; font-weight: var(--fw-semibold); }
+.cal-facts { color: var(--text-3); font-size: 13px; }
+.cal-head .cal-facts + * { margin-left: auto; } /* the legend, or the fold button when an empty month has none */
+.cal-head .lgd { display: flex; white-space: nowrap; align-items: center; gap: 8px; font-size: 10px; color: var(--text-3); }
+.cal-head .lgd i { width: 140px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--heat-loss), var(--heat-0) 50%, var(--heat-gain)); }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(0, 1.2fr); gap: 8px; }
+.cal-grid .wd { height: 20px; font-size: 11px; font-weight: var(--fw-semibold); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); }
+.cd, .wk { height: 112px; border: 0; border-radius: var(--r-md); display: grid; grid-template-rows: 1fr auto; text-align: left; font: inherit; }
+.cd { padding: 10px 12px; color: var(--heat-text); }
+.cd:not(.heat) { background-color: var(--heat-0); }
+.cd.bet { cursor: pointer; }
+.cd.bet:hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.cd.emp, .wk { background: var(--bg-2); }
+.cd.fut, .cd.out { background: transparent; color: var(--text-off); }
+.cd.fut { box-shadow: inset 0 0 0 1px var(--line); }
+.cd.out { opacity: 0.5; }
+.cd .t { display: flex; align-items: center; align-self: start; gap: 6px; font-size: 13px; font-weight: var(--fw-medium); opacity: 0.75; }
+.cd .t .ic { margin-left: auto; color: inherit; }
+.cd .t .td { width: 6px; height: 6px; border-radius: 50%; background: var(--focus-color); }
+.cd .b { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.cd .b b { font-size: 19px; line-height: 24px; font-weight: var(--fw-semibold); }
+.cd .b span { font-size: 12px; opacity: 0.8; }
+.cd.sel, .wk.sel { box-shadow: 0 0 0 2px var(--heat-sel); }
+.cal-grid.has-sel .cd.bet:not(.sel), .cal-grid.has-sel .wk:not(.sel) { opacity: 0.45; }
+.wk { padding: 10px 14px; color: var(--text-1); }
+button.wk { cursor: pointer; }
+.wk .t { align-self: start; font-size: 12px; color: var(--text-3); }
+.wk b { font-size: 19px; line-height: 24px; font-weight: var(--fw-semibold); }
 .stack { display: flex; height: 18px; margin-top: var(--sp-4); border-radius: var(--r-xs); overflow: hidden; background: var(--bg-3); }
 /* the empty ::before holds line 1, so a label that does not fit its part wraps to line 2, out of sight */
 .stack > span { height: 100%; display: flex; flex-wrap: wrap; align-items: center; overflow: hidden; }
@@ -314,6 +352,11 @@ select.sel {
 .legend i { display: inline-block; width: 12px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 .legend .sw-money { background: linear-gradient(90deg, var(--gain) 50%, var(--loss) 50%); opacity: 0.7; }
 .legend .sw-loss { background: var(--loss); opacity: 0.55; }
+.legend .sw-gain { background: var(--gain); opacity: 0.7; }
+.legend .sw-gain + .sw-loss { margin-left: -4px; }
+/* the part of a loss lost to fees: light stripes over the loss color, as inside the Stats bars */
+.legend .sw-feepart { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--on-strong) 35%, transparent) 0 1.5px, transparent 1.5px 4px), var(--loss); opacity: 0.7; }
+.legend.slice-key i { width: 10px; height: 10px; }
 .legend .sw-fee { background-color: var(--bg-3); }
 .legend .sw-net { height: 2px; background: var(--text-1); }
 .legend .sw-line { height: 2px; background: var(--chart-net); }
@@ -359,6 +402,13 @@ select.sel {
 .chart .cell.click { cursor: pointer; }
 .chart .cell:hover .cell-base, .chart .cell:hover .cell-hollow { stroke: var(--text-2); stroke-width: 1; }
 .chart .tick-median { fill: var(--text-1); }
+/* Stats slices and the underwater strip */
+.chart .thin { opacity: 0.3; }
+.chart .fee-stripe { fill: var(--on-strong); fill-opacity: 0.35; }
+.chart g.click { cursor: pointer; }
+.chart .uw-area { fill: var(--loss); fill-opacity: 0.3; }
+.chart .uw-low { fill: var(--loss); }
+.kpi-strip > .click { cursor: pointer; }
 
 .tip {
   position: absolute; z-index: var(--z-tooltip); pointer-events: none; min-width: 200px; padding: var(--sp-2) var(--sp-3);

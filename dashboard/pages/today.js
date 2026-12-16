@@ -2,14 +2,14 @@
 // net curve, guardrails (with the Stop card when no panel is visible), today's bets, data sources only when one needs
 // attention (spec C2).
 import { h, card, kpi, DOT_TAGS, dotTag, TAG_LABEL, TAG_TIP, button, icon, table, bullet, pips, feedDot, segmented, empty, toneOf, limit, money, sideIcon,
-  marketLabel, tagChips, trio, dayLabel, eventView, noKeyCard, engineDown, needsKey } from '../ui.js';
+  marketLabel, tagChips, trio, dayLabel, eventView, noKeyCard, engineDown, needsKey, keepFocus } from '../ui.js';
 import { fit, dayStrip, lineChart } from '../charts.js';
 import { dayStats, daySeries, curve } from '../../engine/stats.js';
 import { sinceDays } from '../data.js';
 import { suggestions, useLimit } from './settings.js';
 
 const { fmt } = globalThis;
-const RANGES = [{ value: 'today', label: 'Today' }, { value: '7d', label: '7d' }, { value: 'all', label: 'All' }];
+const RANGES = [{ value: 'today', label: 'Today' }, { value: '7d', label: '7 days' }, { value: 'all', label: 'All time' }];
 const REASON = /^[\p{L}\p{N}'-]{2,24}$/u;
 let el = null, range = 'today', guardKey = '', why = null;
 
@@ -93,7 +93,7 @@ function drawCurve(ctx) {
   if (r === 'today' && !pts.length) { r = '7d'; pts = curve(bets, sinceDays(now, 7)); }
   if (r === '7d' && range === 'today' && !pts.length) { r = 'all'; pts = curve(bets, 0); }
   // the control shows the range drawn; a fallback never overwrites the user's choice
-  el.seg.replaceChildren(segmented({ label: 'Range', options: RANGES, value: r, onChange: (v) => { range = v; drawCurve(ctx); } }));
+  keepFocus(el.seg, () => el.seg.replaceChildren(segmented({ label: 'Range', options: RANGES, value: r, onChange: (v) => { range = v; drawCurve(ctx); } })));
   el.caption.textContent = r === range ? '' : r === '7d' ? 'No bets today · showing 7 days' : 'No bets in 7 days · showing all';
   const end = pts.at(-1);
   el.totals.replaceChildren(...(end && r !== 'today' ? [trio(end.gross, end.fees, end.net, 'lead')] : [])); // today's totals are the tiles above
@@ -267,7 +267,7 @@ function drawData(ctx) {
     h('div', { class: 'fact' }, h('span', { class: `feed ${keyFeed}` }, h('i', { class: 'dot' })), keyText, sep(),
       s.key === 'ok' ? h('span', { class: 'muted' }, 'connected') : button({ label: s.key === 'limited' ? 'Resume' : s.key === 'bad' ? 'Fix' : 'Add key', kind: 'link',
         onClick: () => (s.key === 'limited' ? ctx.send({ t: 'resume' }) : ctx.go('#settings')) })),
-    h('div', { class: 'fact' }, feedDot(f.brti, 'BTC'), live(f.brti), sep(), feedDot(f.book, 'Share prices'), live(f.book)),
-    h('div', { class: 'fact' }, feedDot(f.fills, 'Trades'), f.fills?.ageMs != null && f.fills.status !== 'off' && h('span', { class: 'muted num' }, `${fmt.age(f.fills.ageMs)} ago`),
+    h('div', { class: 'fact' }, feedDot(f.brti, 'BTC price'), live(f.brti), sep(), feedDot(f.book, 'Share prices'), live(f.book)),
+    h('div', { class: 'fact' }, feedDot(f.fills, 'Your trades'), f.fills?.ageMs != null && f.fills.status !== 'off' && h('span', { class: 'muted num' }, `${fmt.age(f.fills.ageMs)} ago`),
       s.balance != null && [sep(), h('span', { class: 'muted' }, 'balance'), h('span', { class: 'num' }, nosign(s.balance))])));
 }

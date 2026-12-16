@@ -1,6 +1,6 @@
 // Docked panel (P). Classic script: content script on polymarket.us, plain <script> on extension pages.
 //   globalThis.pmhPanel.create(hostEl, {embedded = false, collapsed = false, onAction = null})
-//     -> {render(state, {lost = false} = {}), setWidth(px), setPalette('default'|'pm'), setTheme('classic'|'frost'|…), destroy()}
+//     -> {render(state, {lost = false} = {}), setWidth(px), setPalette('default'|'pm'), setTheme('classic'|'frost'|…), setAids({waves, project}), destroy()}
 // render(null) draws Connecting; {lost: true} draws Engine lost over the given state. The panel only picks a layout
 // from the engine's PanelState (spec G4) and formats it; it computes no domain numbers. Docking, the engine port,
 // storage and the ticket hint run only when this script is a content script on polymarket.us (mount() at the end).
@@ -16,23 +16,23 @@
   const FEEDS = [['brti', 'BTC price', 'BTC'], ['book', 'Share prices', 'Shares'], ['fills', 'Your trades', 'Trades']];
   const FEED_RANK = { live: 0, off: 1, delayed: 2, stale: 3, down: 4 };
   const TIP = {
-    race: 'Leading side\nUp while BTC is above the start price, Down while below. In the final minute it goes by where the 60-second average is on pace to close.',
-    meter: 'Lead safety\nMiddle = coin flip. The dot slides toward the leader as the lead grows, measured against how far BTC usually moves in the time left. Past a faint mark, a flip takes a bigger-than-usual move.',
+    race: 'Leading side\nUp while BTC is above the price to beat, Down while below. In the final minute it goes by where the 60-second average is on pace to close.',
+    meter: 'Lead safety\nThe middle is a coin flip; the dot moves toward the leading side as its lead grows. Past a faint mark, only a bigger-than-usual move flips it.',
     page: 'Page price lags\nPolymarket\'s page shows BTC\'s average over the last 60 seconds, so it trails the live price here. The result is that same average at the close.',
-    start: 'Start price\nUp wins if BTC closes above it, Down if below. Both are 60-second averages of BTC: the minute before the start and the final minute.',
-    lockIn: 'Final-minute bars\nOne bar a second: it points up when BTC was above the start price, down when below. The result averages all 60, so each new bar makes it harder to change. White line = average so far.',
+    start: 'Price to beat\nUp wins if BTC closes above it, Down if below. Both are 60-second averages of BTC: the minute before the start and the final minute.',
+    lockIn: 'Final-minute bars\nOne bar a second, up or down from the price to beat. The line is their running average; at the close it decides the result.',
     countdown: 'Time left\nCountdown to this window\'s close.',
     chance: 'Chance\nThe market\'s odds for this side: halfway between the Ask and Bid below (or whichever exists). A share pays $1 if its side wins, $0 if not.',
     bid: 'Bid\nThe highest price a buyer is waiting at; selling now gets this, minus a fee. A limit buy here pays no fee but fills only if someone sells to you, maybe never.',
     pnl: 'Sell-now result\nWhat you\'d make or lose selling every share right now, after all fees.',
-    outcome: 'Hold to the close\nYou end with one of these two amounts, after fees; "pays" is your total cash back, $1 a share. Each % is the market\'s current chance of that side winning.',
-    target: 'Sell target\nA price to watch; nothing is ordered. The % is the best-case chance the bid (what you could sell at) reaches it before the close. If it never does, holding almost always ends in the loss shown.',
-    log: 'Results log\nThis market\'s last 10 windows, newest first. Green = profit after fees, red = loss, solid grey = no result yet, hollow = no bet. Ringed = this window; a held bet counts at what selling now would net.',
-    feeds: 'Data feeds\nLive = all data is fresh. Otherwise each late feed is listed with its age (or offline): BTC price, share prices or your trades.',
+    outcome: 'Held to the close\nYou end with one of these amounts, after fees; "pays" is your cash back, $1 a share. Each % is the market\'s chance of that side winning.',
+    target: 'Sell target\nA price to watch; nothing is ordered. The % is the best-case chance you can sell at this price before the close.',
+    log: 'Results log\nThis market\'s last 10 windows, newest first: profit, loss, still open or no bet, after fees. The ringed box is this window.',
+    feeds: 'Data feeds\nLive means all data is fresh. Otherwise each late feed is listed with its age, or offline: BTC price, share prices or your trades.',
     flag: 'Bet tags\nfast: placed within your re-entry window (Settings) after a loss. revenge: also at least 1.5× the stake of the bet that lost. break: placed during a break.',
     cool: 'Cool-down\nA pause for your re-entry window (Settings) after a losing bet. Nothing is blocked.',
-    lights: 'Indicators\nCharts agreeing with the underdog, or your side while you hold (the arrow), out of 28. Tested snipes by solid dots: 0–2 −0.3¢, 3–4 +1.8¢, 5+ +3.7¢ a share; not proven.',
-    value: 'Value snipe\nYour own rules from Settings, not a prediction. The bar fills as the favourite\'s chance climbs from 50% to your odds line. When every check passes it turns green and chimes, at most once a minute.',
+    lights: 'Indicators\nHow many of 28 charts agree with the underdog, or with your side while you hold (the arrow). Past tests found no proven edge in more agreement.',
+    value: 'Value snipe\nYour own rules from Settings. The bar fills as the favorite\'s chance nears your odds line, and it chimes when every check passes (at most once a minute).',
   };
 
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -98,7 +98,7 @@
     pmh.append(box, live, tipEl, ...(grip ? [grip] : []));
     root.appendChild(pmh);
 
-    const ui = { collapsed, picker: false, reason: false, bad: false, err: '', fit: 12, lastSides: null, vt: null, vid: null, rows: null, nl: '', nlAt: -Infinity, nlKind: '' };
+    const ui = { aids: { waves: true, project: true }, collapsed, picker: false, reason: false, bad: false, err: '', fit: 12, lastSides: null, vt: null, vid: null, rows: null, nl: '', nlAt: -Infinity, nlKind: '' };
     const flashAt = new Map();
     let S = null, L = false;
     const st = (b) => (b && !L ? ' stale' : ''); // lost mode dims whole blocks instead
@@ -107,10 +107,24 @@
     const btns = () => `<button class="ib" data-act="dash" aria-label="Open the dashboard">${I('grid')}</button><button class="ib" data-act="collapse" aria-label="Collapse panel">${I('collapse')}</button>`;
     function header(s) {
       if (!s) return `<div class="hd"><span class="hd-ttl l">BetterBet</span><span class="sp"></span>${btns()}</div>`;
-      const m = s.market, when = `<span class="hd-t num l">${esc(`${F.timeRange(m.start, m.end)} ${F.ZONE}`)}</span>`;
-      if (s.mode !== 'follow') return `<div class="hd"><span class="hd-m fx">${esc(m.label)}</span>${when}<span class="sp"></span>${btns()}</div>`;
+      // no-break spaces: a window across noon or midnight ("11:45 AM–12:00 PM CT") wraps after the dash instead of cutting
+      const m = s.market, when = `<span class="hd-t num">${esc(`${F.timeRange(m.start, m.end)} ${F.ZONE}`).replace(/ /g, '\u00a0')}</span>`;
+      if (s.mode !== 'follow') return `<div class="hd"><span class="hd-m fx">${esc(m.label)}</span>${when}<span class="sp"></span>${aidKeys(s)}${btns()}</div>`;
       const menu = ui.picker ? `<div class="menu" role="menu" aria-label="Follow series">${SERIES.map((k) => `<button role="menuitemradio" aria-checked="${k === s.follow}" data-act="follow" data-arg="${k}">${esc(k.replace('-', ' ').replace(/^\w+/, (a) => a.toUpperCase()))}</button>`).join('')}</div>` : '';
       return `<div class="hd"><button class="pick" data-act="picker" aria-haspopup="menu" aria-expanded="${ui.picker}" aria-label="Follow ${esc(m.label)}, change series">${esc(m.label)}${I('chevron', 14)}</button>${when.replace('class="hd-t', 'class="hd-t w-only')}<button class="txt" data-act="open">Go to market${I('external', 14)}</button><span class="sp"></span>${btns()}${menu}</div>`;
+    }
+
+    // the two reading-aid keys (BTC only; the engine sends aids null otherwise); icon only in a narrow panel. Their past
+    // record (fixed history, data/aid-records.json) sits in the tip: it never changes during a window, so it has no row.
+    function aidKeys(s) {
+      if (!s.aids) return '';
+      const R = s.aids.record ?? {}, pc = (v) => `${Math.round(v * 100)}%`, w = R.waves, p = R.project;
+      const T = {
+        waves: `Waves\nNumbers this window's swings and draws the box Elliott rules give for the next one. ${w ? `In past windows it hit its target ${pc(w.hit)} of the time; a random target hit ${pc(w.luck)}.` : 'Its past record is not available.'}`,
+        project: `Project\nOne simulated path to the close, inside a band holding 8 in 10 simulated paths, locked at half-time. ${p ? `In past windows its pick won ${pc(p.right)} of the time; the market's favorite won ${pc(p.market)}.` : 'Its past record is not available.'}`,
+      };
+      const key = (k, c, name) => `<button class="ak ${c}" data-act="aid" data-arg="${k}" aria-pressed="${!!ui.aids[k]}" aria-label="${name}"${tip(T[k])}>${I(k, 14)}<span class="ak-l">${name}</span><i></i></button>`;
+      return `${key('waves', 'w', 'Waves')}${key('project', 'p', 'Project')}<span class="hd-sep"></span>`;
     }
 
     function strip(v) {
@@ -130,7 +144,7 @@
       if (s.phase === 'pre') {
         return lab('STARTS IN') + `<span class="h-rt">${esc(m.horizon)} window</span>`
           + `<div class="h-val wide"><span class="hv num">${F.countdown(s.clock.secsToStart)}</span></div>`
-          + `<div class="h-s1 l"${tip(TIP.start)}>Start price set at ${esc(F.clock(m.start * 1000))} ${F.ZONE}</div>`;
+          + `<div class="h-s1 l"${tip(TIP.start)}>Price to beat set at ${esc(F.clock(m.start * 1000))} ${F.ZONE}</div>`;
       }
       if (s.phase === 'settling') {
         const o = P && (P.side === 'up' ? 'down' : 'up');
@@ -140,7 +154,7 @@
       if (s.phase === 'settled' && s.result) {
         const r = s.result, w = r.upWon ? 'up' : 'down', won = `${w.toUpperCase()} WON`;
         const chip = r.official ? `<span class="chip ol h-rt">official${I('check', 12)}</span>` : '<span class="chip ol h-rt">not official yet</span>';
-        const s1 = r.margin == null ? '' : `<div class="h-s1 l num"${tip(TIP.start)}>${A} closed ${esc(F.gap(r.margin, r.ptb))} the start price</div>`;
+        const s1 = r.margin == null ? '' : `<div class="h-s1 l num"${tip(TIP.start)}>${A} closed ${esc(F.gap(r.margin, r.ptb))} the price to beat</div>`;
         // the user's own result is the hero; the market's winner moves to the label
         if (r.mine) return lab('YOUR RESULT ·', `<span class="micro h-w ${w}">${I(w, 12)}${won}</span>`) + chip + `<div class="h-val wide"><span class="hv num ${mc(r.mine.net)}">${U(F.money(r.mine.net))}</span><span class="h-af">after fees</span></div>` + s1;
         return lab('RESULT') + chip + `<div class="h-val wide"><span class="hv ${w}">${I(w, 36)}${won}</span><span class="h-af">you had no bet</span></div>` + s1;
@@ -150,11 +164,11 @@
       if (!idx?.leader) return `<div class="h-val"><span class="hv">${F.DASH}</span></div>${cd}<div class="h-wait l">Waiting for the ${A} price</div>`;
       const bs = isStale(brti), ld = idx.leader, li = s.phase === 'final' ? s.lockIn : null;
       const val = `<div class="h-val"><span class="hv ${ld}${st(bs)}"${tip(TIP.race)}>${I(ld, 36)}${ld.toUpperCase()}</span>${bs ? staleChip(brti) : ''}</div>`;
-      // at most one line: Polymarket's lagging number, else a start price not final yet. The final minute has no line:
+      // at most one line: Polymarket's lagging number, else a price to beat not final yet. The final minute has no line:
       // what it takes to flip it there can't be said without the 60-second average (two cold reads misread every version)
       const flip = !li && idx.avgGap != null && (idx.avgGap >= 0) !== (idx.gap >= 0);
       const note = flip ? `<div class="h-s1 warn l${st(bs)}"${tip(TIP.page)}><span class="w-only">Polymarket's page still shows ${SIDE[idx.avgGap >= 0 ? 'up' : 'down']}: its BTC price lags</span><span class="w-hide">Page still shows ${SIDE[idx.avgGap >= 0 ? 'up' : 'down']}: its BTC price lags</span></div>`
-          : idx.projected && !li ? `<div class="h-s1 warn l num${st(bs)}"${tip(TIP.start)}>Start price not final yet: about ${usdPtb(idx.ptb)}</div>` : '';
+          : idx.projected && !li ? `<div class="h-s1 warn l num${st(bs)}"${tip(TIP.start)}>Price to beat not final yet: about ${usdPtb(idx.ptb)}</div>` : '';
       return val + cd + meter(idx, bs) + note;
     }
 
@@ -170,7 +184,7 @@
     // flipGap (vs the start) to flip the result; from the live price that is this move, made now and held to the close.
     function nowCard(s, dz) {
       const li = s.phase === 'final' ? s.lockIn : null, lb = s.phase === 'pre' || s.phase === 'settling' || (s.phase === 'settled' && !!s.result);
-      let part = '<svg class="kn" data-keep aria-hidden="true"></svg>';
+      let part = `<svg class="kn" data-keep aria-hidden="true"></svg>`;
       if (li) part += `<div class="li-cap micro"${tip(TIP.lockIn)}>FINAL MINUTE · 1 BAR A SECOND</div><svg class="li${st(isStale(s.feeds.brti))}" data-keep aria-hidden="true"${tip(TIP.lockIn)}></svg>`;
       if (!s.chart) part += `<div class="ch-wait">Waiting for the ${esc(s.market.asset.toUpperCase())} price</div>`;
       // shorter decision cards hand their height to the chart (--dz), so nothing below moves
@@ -186,7 +200,7 @@
       else if (s.phase === 'settling') t = 'Window closed, settling';
       else if (s.phase === 'settled') t = s.result ? `${SIDE[s.result.upWon ? 'up' : 'down']} won${s.result.mine ? `, you ${spokenMoney(s.result.mine.net)} after fees` : ''}` : 'Window closed';
       else if (P) t = `Holding ${plural(Math.round(P.qty), 'share')} of ${SIDE[P.side]}, ${P.sellNow ? `${P.sellNow.net >= 0 ? 'profit' : 'loss'} now ${spokenMoney(P.sellNow.net)} after fees` : 'no live prices'}, ${left}`;
-      else if (idx?.leader) t = `${SIDE[idx.leader]} ahead, ${s.market.asset.toUpperCase()} ${plural(Math.round(Math.abs(idx.gap)), 'dollar')} ${idx.gap >= 0 ? 'above' : 'below'} the start price, ${left}`;
+      else if (idx?.leader) t = `${SIDE[idx.leader]} ahead, ${s.market.asset.toUpperCase()} ${plural(Math.round(Math.abs(idx.gap)), 'dollar')} ${idx.gap >= 0 ? 'above' : 'below'} the price to beat, ${left}`;
       else t = `Waiting for the price, ${left}`;
       Object.assign(ui, { nl: t, nlAt: s.now, nlKind: kind });
       return t;
@@ -226,7 +240,7 @@
       const wo = P.winOdds == null ? null : Math.round(P.winOdds * 100) / 100; // whole percents, so the two add to 100
       const wt = T.touch == null ? null : Math.round(T.touch * 100) / 100;
       const plLab = !sn ? '<span class="n-hide">SHARE </span>PRICES OFFLINE' : sn.partial ? `ONLY ${F.qty(sn.qtyFilled)} OF ${F.qty(P.qty)} SELL` : `${sn.net >= 0 ? 'PROFIT' : 'LOSS'}<span class="pc-now"> NOW</span>`;
-      const plTip = `${TIP.pnl}${sn ? ` Selling ${F.qty(sn.qtyFilled)} now gets ${c0(sn.avgPx)} each, minus a ${usd(sn.fee)} fee.` : ''}${P.exitBE != null ? ` You break even selling at ${c0(P.exitBE)}.` : ''}`;
+      const plTip = `${TIP.pnl}${sn ? ` Selling ${F.qty(sn.qtyFilled)} now gets ${c0(sn.avgPx)} each, minus a ${usd(sn.fee)} fee.` : ''}`;
       const avg = P.avgEntry == null ? '' : ` (${F.pct(P.avgEntry)})`;
       const avgTip = P.avgEntry == null ? '' : tip(`Your entry\nYou paid ${c0(P.avgEntry)} a share on average (${F.pct(P.avgEntry)} odds), fees not included.${P.exitBE != null ? ` With fees, you break even selling at ${c0(P.exitBE)}.` : ''}`);
       const head = `<div class="pc-h"><span class="pc-s ${side}"${avgTip}>${I(side, 16)}<span>${side.toUpperCase()} – ${F.qty(P.qty)}<span class="n-hide"> SHARES</span>${avg}</span></span><span class="sp"></span>${bs && !L && sn ? staleChip(s.feeds.book) : ''}`
@@ -252,13 +266,14 @@
       const segs = Array.from({ length: 12 }, (_, i) => `<i${i < n ? ` style="background:${heat((i + 1) / 12)}"` : ''}></i>`).join('');
       const g = (ok, t) => `<span class="g${ok === true ? ' ok' : ok === false ? ' no' : ''}">${ok === true ? I('check', 12) : ok === false ? I('close', 12) : ''}${t}</span>`;
       const time = g(v.timeOk, `${F.countdown(v.secsLeft)} left${v.timeOk ? '' : ` · over ${F.countdown(v.minSecs)}`}`);
-      const dist = g(v.rangeOk, v.gap == null ? `${F.DASH} from start` : `${esc(F.usd(Math.abs(v.gap), 0))} from start${v.rangeOk === false ? ` · max ${esc(F.usd(v.maxGap, 0))}` : ''}`);
-      const odds = v.quiet ? g(null, `paused · ${v.quiet}`) : !on ? '' : v.odds == null ? g(null, 'waiting for prices') : v.hit ? g(true, F.pct(v.odds)) : g(null, `${Math.round((v.minOdds - v.odds) * 100)} pts to go`);
+      // "$41 above the price to beat"; "$41 above", as the chart's chips read, where the row has no room (.vb-gates.long)
+      const dist = g(v.rangeOk, v.gap == null ? `${F.DASH} from the price to beat` : `${esc(F.gap(v.gap, s.index?.ptb))}<span class="pb"> the price to beat</span>${v.rangeOk === false ? ` · max ${esc(F.usd(v.maxGap, 0))}` : ''}`);
+      const odds = v.quiet ? g(null, `paused · ${v.quiet}`) : !on ? '' : v.odds == null ? g(null, 'waiting for prices') : v.hit ? g(true, F.pct(v.odds)) : g(null, `${Math.round((v.minOdds - v.odds) * 100)} points to go`);
       const col = v.hit && !v.quiet ? 'var(--gain)' : on && v.odds != null ? heat(v.heat) : 'var(--text-3)', hit = v.hit && !v.quiet;
       const say = `Value: ${v.odds == null ? 'no prices' : `${SIDE[v.side]} ${F.pct(v.odds)} of ${F.pct(v.minOdds)}`}${hit ? ', value buy' : v.quiet ? `, paused for the ${v.quiet}` : ''}`;
       return `<section class="card vb${hit ? ' hit' : on ? '' : ' off'}" aria-label="${esc(say)}"${tip(TIP.value)}><div class="vb-top"><span class="micro vb-lab">${hit ? `${I('bell', 13)}VALUE BUY` : 'VALUE'}</span><div class="vb-bar">${segs}</div>`
         + `<span class="vb-odds num"><span class="sd ${v.side}">${I(v.side, 14)}${v.side.toUpperCase()}</span><span style="color:${col}">${v.odds == null ? F.DASH : F.pct(v.odds)}</span><span class="ms">/ ${F.pct(v.minOdds)}</span></span></div>`
-        + `<div class="vb-gates num">${time}${dist}${odds}</div>${lightsRow(v.lights)}</section>`;
+        + `<div class="vb-gates num${v.quiet || (on && !v.hit) ? ' long' : ''}">${time}${dist}${odds}</div>${lightsRow(v.lights)}</section>`;
     }
 
     // value-snipe indicators (engine lib/lights.js): 10 dots read toward the underdog, or the side held (L.side), in groups trend · pullback · turn.
@@ -298,7 +313,7 @@
           + `<span class="nx-s num l">${esc(`${F.timeRange(m.end, 2 * m.end - m.start)} ${F.ZONE}`)} · live now · ${F.countdown(s.clock.nextSecsLeft)} left</span></button>`);
       }
       const sides = s.sides || (frozen && ui.lastSides?.slug === s.market.slug ? ui.lastSides.sides : null);
-      if (!sides) return dec(`<div class="card ph">${s.phase === 'pre' ? 'Trading opens about 90s before the start' : frozen ? 'Result in a few seconds' : 'Waiting for prices'}</div>`);
+      if (!sides) return dec(`<div class="card ph">${s.phase === 'pre' ? 'Trading opens about 90 seconds before the start' : frozen ? 'Result in a few seconds' : 'Waiting for prices'}</div>`);
       const cool = cd >= 1 && !frozen;
       const over = cool ? `<div class="cd-o"${coolTip}><div class="cd-h">${I('break')}<span class="micro">COOL-DOWN</span></div><div class="cd-cd num">${F.countdown(cd)}</div><div class="cd-a num">${lost}</div>${drain}</div>` : '';
       const u = sides.up, fresh = !(u.source === 'history' && !(u.ageMs <= 90000));
@@ -326,7 +341,7 @@
       const exit = r.status === 'open' ? 'open' : r.status === 'settled' ? 'held to end' : r.exit != null ? c0(r.exit) : F.DASH;
       // 'fast' alone has cost little in real histories, so it stays neutral and amber keeps its meaning
       const flags = r.flags.map((f) => `<span class="chip ${f === 'fast' ? 'ol' : 'warn'}"${tip(TIP.flag)}>${esc(f)}</span>`).join('');
-      return `<div class="tr" data-slug="${esc(r.slug)}"><span class="tr-t num">${F.clockShort(r.t0)}</span>`
+      return `<div class="tr" data-slug="${esc(r.slug)}"><span class="tr-t num">${F.clock(r.t0)}</span>`
         + `<span class="tr-s"><span class="${r.side}">${I(r.side, 12)}</span><span class="sr-only">${SIDE[r.side]}</span>${esc(r.horizon)}${r.asset !== s.market.asset ? `<span class="ac">${esc(r.asset)}</span>` : ''}</span>`
         + `<span class="tr-p num l">${c0(r.entry)} → ${exit}</span>${flags}<span class="sp"></span><span class="tr-f num">fee ${usd(r.fees)}</span>${net}</div>`;
     }
@@ -438,7 +453,7 @@
       const kn = box.querySelector('.kn'), li = box.querySelector('.li');
       // a chart can change size while the panel does not (stylesheet or font load, hero reflow): watch the charts too
       if (kn !== charts[0] || li !== charts[1]) { charts = [kn, li]; ro.disconnect(); for (const e of [pmh, kn, li]) if (e) ro.observe(e); }
-      if (kn) CH.knockout(kn, s.chart, { leader: s.index?.leader ?? null, axis: true, dim: L || isStale(s.feeds.brti), tag: s.phase === 'live' || s.phase === 'final', asset: s.market?.asset });
+      if (kn) CH.knockout(kn, s.chart, { leader: s.index?.leader ?? null, axis: true, dim: L || isStale(s.feeds.brti), tag: s.phase === 'live' || s.phase === 'final', asset: s.market?.asset, aids: s.aids ?? null, on: ui.aids });
       if (li) CH.lockIn(li, s.lockIn);
       if (L) return;
       // live region and flashes: only on a real tier/id change or a new/settled tape row
@@ -477,6 +492,7 @@
       if (a === 'reason') { ui.reason = true; draw(); return box.querySelector('.st-c input')?.focus(); }
       if (a === 'cont') return submitReason();
       if (a === 'collapse' || a === 'expand') return emit({ collapse: a === 'collapse' });
+      if (a === 'aid') { ui.aids = { ...ui.aids, [arg]: !ui.aids[arg] }; draw(); return emit({ aids: ui.aids }); } // panel-local: no engine message
       if (a === 'dash') return emit({ open: '#today' });
       if (a === 'settings' || a === 'setLimits') return emit({ open: '#settings' });
       if (a === 'journal') return emit({ open: '#journal' });
@@ -524,6 +540,7 @@
     const hideTip = () => { clearTimeout(tipT); tipFor = null; tipEl.hidden = true; };
     function armTip(t) {
       if (t === tipFor) return;
+      if (t && !tipEl.hidden && t.dataset.tip === tipEl.textContent) { tipFor = t; return; } // a chart redraw swapped the element under the pointer
       hideTip();
       if (!t) return;
       tipFor = t;
@@ -569,6 +586,7 @@
       // used by the docked mount only
       setDock(side) { if (pmh.dataset.dock !== side) pmh.dataset.dock = side; },
       setCollapsed(c) { if (ui.collapsed !== c) { ui.collapsed = c; hideTip(); draw(); } },
+      setAids(a) { ui.aids = { waves: a?.waves !== false, project: a?.project !== false }; draw(); },
       error(text) { ui.err = text || ''; draw(); },
       flash(tier) { flash(box.querySelector('.vd'), FLASH[tier] || 'n', 'vd'); },
       grip,
@@ -581,7 +599,7 @@
     const host = document.createElement('div');
     host.id = 'pmh-host';
     host.setAttribute('data-pmh-instance', inst);
-    let prefs = { width: W_DEF, collapsed: false, followSeries: 'btc-5m' };
+    let prefs = { width: W_DEF, collapsed: false, followSeries: 'btc-5m', aids: { waves: true, project: true } };
     let port = null, retry = 500, lastMsg = 0, state = null, lost = false, url = location.href, dead = false;
     let push = null, pushCss = '', navTop = 0, font = '', dragW = null;
     let shown = false; // only on a market page (the engine's mode 'market'); hidden elsewhere and until the first state
@@ -598,6 +616,7 @@
 
     function onAction(m) {
       if ('collapse' in m) return setCollapsed(m.collapse);
+      if (m.aids) { prefs.aids = m.aids; return save(); }
       if (m.open) return open(m.open);
       if (m.nav) return void location.assign(m.nav);
       if (m.t === 'follow') { prefs.followSeries = m.series; save(); }
@@ -636,7 +655,7 @@
       else mode = 'drawer';
       const side = mode === 'drawer' ? 'left' : 'right';
       const off = mode === 'margin' ? sbw + Math.max(0, Math.floor((vw - MAIN_MAX) / 2) - W - 24) : side === 'right' ? sbw : 0; // margin: 24px right of main, next to the ticket
-      // the chart takes the height the fixed zones leave (header 40 · verdict 48 · hero 80 · cards 156 · results log 28 · 6 tape rows 188 · footer 32 · gaps 36)
+      // the chart takes the height the fixed zones leave (header 40 · verdict 48 · hero 80 · cards 156 · results log 28 · 6 tape rows 188 · footer 32 · gaps 36);
       const nowChart = clamp(innerHeight - navTop - 608, 128, 300);
       host.style.cssText = `all:initial;position:fixed;top:${navTop}px;bottom:0;${side}:${off}px;width:${W}px;z-index:2147483646;--font-page:${font};--now-chart:${nowChart}px`;
       pushCss = mode === 'push' ? `html{margin-right:${W}px!important}` : mode === 'drawer' ? `html{margin-left:${RAIL}px!important}` : '';
@@ -766,6 +785,7 @@
         panel.setPalette(r.settings?.palette);
         panel.setTheme(themeOf(r.settings));
         panel.setCollapsed(!!prefs.collapsed);
+        panel.setAids(prefs.aids);
         dock();
         connect();
       }, () => cleanup());

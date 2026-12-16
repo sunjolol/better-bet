@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Deck harness</title>
+<link rel="stylesheet" href="../dashboard/fonts.css">
+<style>
+  body { margin: 0; background: #0e0f14; color: #8b90a0; font: 500 12px/16px "Segoe UI", system-ui, sans-serif; }
+  /* a quiet stand-in for Polymarket's page at 1920 × 1040, placed as in docs/v2-mocks/index.html */
+  .screen { position: relative; width: 1920px; height: 1040px; }
+  .ph { position: absolute; border-radius: 8px; background: #1a1c24; }
+  .t1 { position: absolute; color: #f2f3f5; font-weight: 700; }
+  .t2 { position: absolute; font-size: 14px; }
+  .tk { position: absolute; left: 920px; top: 135px; width: 352px; height: 385px; border-radius: 14px; background: #16181f; border: 1px solid #23262f; }
+  #deck { position: absolute; left: 8px; top: 618px; }
+  /* gallery: several states stacked */
+  #g { display: flex; flex-direction: column; gap: 18px; padding: 16px 24px; }
+  #g h2 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: #e9edf4; }
+</style>
+</head>
+<body>
+<!-- ?s=fixture (default) | mock | nokey | empty | since | nofinish | few | pre | warming | offline | eth | lost | connecting | folded | narrow | 5m-end | 15m-end | 15m-early | closed | closed-unseen | add | page
+     several, comma-separated, stack as a gallery;  &palette=pm  (Green & red);  &w=720 (deck width, 720–896);
+     &theme=frost (default) | obsidian | instrument | classic. ?s=page has its own options: see dev/deck.js fakePage -->
+<div class="screen" id="screen" hidden>
+  <div class="ph" style="left:24px;top:22px;width:150px;height:28px"></div>
+  <div class="ph" style="left:300px;top:20px;width:520px;height:34px;border-radius:17px"></div>
+  <div class="ph" style="left:1042px;top:20px;width:110px;height:34px"></div><div class="ph" style="left:1162px;top:20px;width:110px;height:34px"></div>
+  <div class="ph" style="left:24px;top:72px;width:1248px;height:14px;background:#15171d"></div>
+  <div class="t2" style="left:24px;top:116px" id="crumb"></div>
+  <div class="t1" style="left:24px;top:138px;font-size:30px" id="title"></div>
+  <div class="t2" style="left:24px;top:206px">Price to beat</div><div class="t1" style="left:24px;top:228px;font-size:24px" id="ptb"></div>
+  <div class="t2" style="left:200px;top:206px">Current price</div><div class="t1" style="left:200px;top:228px;font-size:24px" id="cur"></div>
+  <svg id="sitechart" style="position:absolute;left:24px;top:290px" width="864" height="300"></svg>
+  <div class="tk"></div>
+  <div class="ph" style="left:920px;top:545px;width:352px;height:150px;background:#14161c"></div>
+  <div class="ph" style="left:920px;top:712px;width:352px;height:300px;background:#14161c"></div>
+  <div id="deck"></div>
+</div>
+<div id="g" hidden></div>
+<script src="../ui/format.js"></script>
+<script src="../content/deck.js"></script>
+<script type="module" src="deck.js"></script>
+</body>
+</html>

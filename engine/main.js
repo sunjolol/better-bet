@@ -3,7 +3,7 @@
 import '../ui/format.js';
 import { withDefaults } from '../lib/settings.js';
 import { buildBets } from '../lib/journal.js';
-import { ASSETS, parseMarket } from '../lib/markets.js';
+import { ASSETS, parseMarket, slugOf } from '../lib/markets.js';
 import { sigmaFrom } from '../lib/math.js';
 import { DEFAULT_THETA } from './stats.js';
 import * as db from './db.js';
@@ -16,7 +16,10 @@ import * as stats from './stats.js';
 import { positionOf } from './position.js';
 import { initialGuard, evaluate, applyAction } from './guardrails.js';
 import * as alerts from './alerts.js';
-import { marketFor, watchOf, buildPanelState, buildDashState, sidesOf, upChanceOf, valueFor } from './state.js';
+import { marketFor, watchOf, isView, hasAids, buildPanelState, buildDashState, sidesOf, upChanceOf, valueFor, ptbOf, phaseOf, lockInOf, finishRecord } from './state.js';
+import { gridOf, minutePoints, sigUsd, wavesAt, projectAt, freezeProject, finishScore } from './aids.js';
+import { createSpotFeeds } from './spot.js';
+import { createBigTrades, LEAD, ROW, BAND_ROWS } from './book.js';
 import { createCandles } from './candles.js';
 import { lightsOf } from '../lib/lights.js';
 
@@ -38,6 +41,8 @@ const model = {
   reentrySecs: null, suggestedLoss: null, // your median re-entry after a loss (n ≥ 10); the suggested daily loss limit
   rec: { status: 'off', reason: 'off', since: Date.now() }, // DashState.rec (recorder.status())
   lightUp: null, // value-snipe lights, Up terms (lib/lights.js upSignals)
+  aids: {}, aidRecords: null, // Waves and Project per BTC slug (updateAids); their shipped records (data/aid-records.json)
+  finishRec: null, // the Finish score's live record per window length (state.js finishRecord over the grades store)
 };
 
 let signer = null;
@@ -63,6 +68,7 @@ function rebuildBets() {
 
 function setResult(slug, row) {
   model.results[slug] = row;
+  completeGrade(slug, row.upWon);
   db.put('results', { slug, ...row, ts: engineNow() }).catch(report('results'));
   if (model.bets.some((b) => b.slug === slug)) rebuildBets(); // a window with no bet changes nothing the dashboard shows
 }
@@ -99,6 +105,7 @@ const poller = createFillsPoller({
       const row = { closeAvg: null, ptb: null, ...model.results[r.slug], upWon: r.upWon, official: true };
       model.results[r.slug] = row;
       db.put('results', { slug: r.slug, ...row, ts: r.ts }).catch(report('results'));
+      completeGrade(r.slug, r.upWon);
     }
     rebuildBets();
   },
@@ -115,8 +122,11 @@ async function refreshBalance() {
 
 // ---------- socket and recorder ----------
 const recorder = createRecorder({ write: (b) => db.putMany(b), serverNow: engineNow });
+const bigTrades = createBigTrades();
 const REJECT_MS = 30 * 60e3, WARN_MS = 48 * 3600e3;
-let recRejectedAt = -Infinity, recErr = null, tradeOn = false;
+// TRADE serves the recorder and the decks' Big trades (plan §2.6): one subscription, but a refusal is held against whoever
+// was in it, so a refused deck never shows the recorder as rejected and the reverse
+let recRejectedAt = -Infinity, recErr = null, recTrade = false, deckRejectedAt = -Infinity, deckTrade = false;
 // Unexported recordings are never deleted silently (spec 3.3): a caution (topbar, card, one notification) starts 48 h before
 // the oldest unexported row turns 14 days old, and unexported rows go only once it has been up 48 h. Its start is stored,
 // so a browser closed through those 48 h still gets them after it opens. recPruneAt is undefined until the first prune.
@@ -137,11 +147,13 @@ const sock = createMarketSocket({
   getSigner: getSign,
   sw,
   onBook: (slug, book, md) => { const at = engineNow(); model.books[slug] = { ...book, at }; model.ws.lastMsgAt = at; recorder.book(slug, book, md); },
-  onTrade: (t) => recorder.trade(t),
+  onTrade: (t) => { recorder.trade(t); bigTrades.add(t); },
   // an error while TRADE is subscribed is taken as the server refusing it: drop it for 30 min with a plain resubscribe
   onError: (m) => {
-    if (!tradeOn) return;
-    if (!(Date.now() - recRejectedAt < REJECT_MS)) recRejectedAt = Date.now();
+    const t = Date.now();
+    if (deckTrade && !(t - deckRejectedAt < REJECT_MS)) deckRejectedAt = t;
+    if (!recTrade) return;
+    if (!(t - recRejectedAt < REJECT_MS)) recRejectedAt = t;
     recErr ??= (typeof m.error === 'string' ? m.error : JSON.stringify(m.error)).slice(0, 300);
   },
   onStatus: (status, attempts) => Object.assign(model.ws, { status, attempts }),
@@ -203,14 +215,9 @@ async function pollIndex(assets, markets) {
 
 // per-second σ from 61 one-minute points over the last hour (missing minutes stay null and are skipped)
 function updateSigma(a, nowSec) {
-  const s = model.index[a].samples, pts = [];
-  if (!s.length) return;
-  for (let k = 0, j = 0; k <= 60; k++) {
-    const T = nowSec - 3600 + 60 * k;
-    while (j + 1 < s.length && s[j + 1].t <= T) j++;
-    pts.push(s[j].t <= T && T - s[j].t < 60 ? s[j].px : null);
-  }
-  model.index[a].sigma = sigmaFrom(pts);
+  const s = model.index[a].samples;
+  if (!s.length) return; // no samples is no σ yet, not a σ from nothing
+  model.index[a].sigma = sigmaFrom(minutePoints(s, nowSec));
 }
 
 // 1S series (the 60 s average) at s = start−1 and end−1: at s+3, every 2 s for 60 s, then every 30 s up to 10 min.
@@ -282,6 +289,182 @@ function pollOdds(markets, nowSec) {
   }
 }
 
+// ---------- reading aids and the deck (plan §2–3) ----------
+const r2 = (v) => Math.round(v * 100) / 100;
+const frozen = {}; // slug -> the projection kept at half-time (aids.js freezeProject); memory only: a restart recomputes it
+
+// Waves and Project for a BTC window a panel or deck shows, on each new index price (≤ 1 Hz): Project is anchored at the live
+// dot until half-time, then frozen at half-time (plan §2.3). The deck's Finish score and buildPanelState only read this.
+function updateAids(m, nowSec) {
+  const ix = model.index.btc, s = ix?.samples ?? [], last = s.at(-1), c = model.aids[m.slug];
+  if (!last || nowSec < m.start || c?.done || (c?.t === last.t && c.px === last.px && c.sigma === ix.sigma)) return;
+  const now = Math.min(Math.floor(nowSec), m.end), grid = gridOf(s, m.start - LEAD, now);
+  const sig = sigUsd(ix.sigma, last.px, model.rates?.volByHour, nowSec), step = Math.ceil((m.end - m.start) / 150); // chartOf's step
+  const project = projectAt({ slug: m.slug, start: m.start, end: m.end, step, grid, sig, now, live: last.t < m.end ? last : null, frozen: frozen[m.slug] });
+  if (project?.frozen && !frozen[m.slug]) frozen[m.slug] = freezeProject(project, ptbOf(ix, m, 'live', nowSec).ptb);
+  model.aids[m.slug] = { t: last.t, px: last.px, sigma: ix.sigma, done: nowSec >= m.end, waves: wavesAt(grid, { start: m.start, end: m.end, sig, now }), project };
+}
+
+// The BTC windows open decks show (and the next one in the last 90 s, as watchOf does): TRADE for their Big trades.
+function deckSlugs(nowSec) {
+  const out = new Set();
+  for (const p of model.ports) {
+    if (p.role !== 'deck' || !p.open) continue;
+    const { market: m } = marketFor(p, nowSec);
+    if (m.asset !== 'btc') continue;
+    out.add(m.slug);
+    if (nowSec < m.end && m.end - nowSec <= 90) out.add(slugOf('btc', m.horizon, m.end));
+  }
+  return [...out];
+}
+
+// tradeSince: when each slug's TRADE feed last came up (the deck's "since 12:51 PM"); the Big trades of slugs it no
+// longer covers are dropped, which clears a window at its roll
+const tradeSince = {};
+function tradesStep(tradeSet, nowSec) {
+  const up = model.ws.status === 'open';
+  for (const k of Object.keys(tradeSince)) if (!up || !tradeSet.includes(k)) delete tradeSince[k];
+  if (up) for (const k of tradeSet) tradeSince[k] ??= Math.floor(nowSec);
+  bigTrades.retain(tradeSet);
+}
+
+// Coinbase and Kraken (about 100 KB/s together) run while a deck is open on a BTC window from 4 minutes before its start
+// to its close, in view or not, so the heat map has no hole after a tab switch, and close 60 s after the last one folds,
+// disconnects or reaches its close (plan §2.5; a closed window is drawn from what was kept at its close).
+const spot = createSpotFeeds();
+let spotOn = false, spotWantedAt = 0, spotOpenedAt = 0, spotLiveAt = null;
+function spotStep(want) {
+  const t = Date.now();
+  if (want) { spotWantedAt = t; if (!spotOn) { spot.open(); spotOn = true; spotOpenedAt = t; } }
+  else if (spotOn && t - spotWantedAt >= 60e3) { spot.close(); spotOn = false; }
+  if (spotOn) {
+    const last = model.index.btc?.samples.at(-1); // the basis needs a fresh index price
+    spot.tick(model.now, last && model.now / 1000 - last.t <= 5 ? last.px : null);
+  }
+  const st = spot.status();
+  spotLiveAt = st.coinbase === 'live' || st.kraken === 'live' ? spotLiveAt ?? t : null; // since when a book is live
+}
+
+// Finish score grades (plan §3.4): one row per window at 5 minutes left (15m) or 2 (5m), only with all four readings live
+// and the market's odds known, completed when the result arrives (setResult).
+const grades = new Map();
+function gradeFinish(m, f, marketUp, nowSec, live) {
+  const left = m.end - nowSec, at = m.horizon === '15m' ? 300 : 120;
+  if (grades.has(m.slug) || left > at || left <= at - 5 || !live || marketUp == null) return;
+  const row = { slug: m.slug, horizon: m.horizon, at: Math.floor(nowSec), finish: { side: f.side, score: f.score, marketUp, live: true }, upWon: null };
+  grades.set(m.slug, row);
+  db.put('grades', row).catch(report('grades'));
+  resultMarkets.push(m);
+}
+function completeGrade(slug, upWon) {
+  const g = grades.get(slug);
+  if (!g || g.upWon != null || upWon == null) return;
+  g.upWon = upWon ? 1 : 0;
+  db.put('grades', g).catch(report('grades'));
+  model.finishRec = finishRecord([...grades.values()]);
+}
+
+// Finish score (plan §2.4) for an open deck's window, once a second; walls are the deck's book view walls.
+function finishOf(m, ptb, walls, nowSec) {
+  const ix = model.index.btc, s = ix?.samples ?? [], last = s.at(-1), sec = Math.floor(nowSec);
+  if (!last || ptb == null || nowSec < m.start || nowSec >= m.end) return null;
+  const old = s.findLast((x) => x.t <= sec - 120), btc120 = old && old.t > sec - 125 ? old.px : null;
+  const lock = nowSec >= m.end - 60 ? lockInOf(model, m, nowSec) : null, st = spot.status();
+  // $ of walls still waiting strictly between BTC and the price to beat, on the side that holds BTC where it is
+  const side = last.px < ptb ? 'ask' : 'bid', lo = Math.min(last.px, ptb), hi = Math.max(last.px, ptb);
+  const B = st.coinbase === 'live' || st.kraken === 'live' ? walls.filter((w) => w.side === side && w.b >= sec && w.p > lo && w.p < hi).reduce((t, w) => t + w.usd, 0) : null;
+  const projClose = model.aids[m.slug]?.project?.close ?? null;
+  const f = finishScore({ btc: last.px, ptb, sig: sigUsd(ix.sigma, last.px, model.rates?.volByHour, nowSec), tau: Math.ceil(m.end - nowSec),
+    lockedAvg: lock?.n ? ptb + lock.lockedGap : null, walls: B, btc120, projClose });
+  if (!f) return null;
+  const up = upChanceOf(sidesOf(model, m, 'pre')?.up); // the chance the panel's side boxes show
+  // a wall shows after 5 columns (15 s): a book live for less cannot see one yet, so its walls reading is not live
+  const wallsLive = B != null && spotLiveAt != null && Date.now() - spotLiveAt >= 15e3;
+  gradeFinish(m, f, up, nowSec, wallsLive && btc120 != null && projClose != null && nowSec - last.t <= 5);
+  return {
+    side: f.side, score: f.score, market: up == null ? null : f.side === 'up' ? up : r2(1 - up), rows: f.rows,
+    record: { ...(model.finishRec?.[m.horizon] ?? { n: 0, right: null, market: null }), need: 30, at: m.horizon === '15m' ? '5 minutes left' : '2 minutes left' },
+  };
+}
+
+const deckBase = {}; // slug -> row 0's $5 bucket, fixed per window so the deck's incremental columns line up
+// slug -> {at, finish, book, cols}: the last reading an open deck got, which the window keeps once closed. cols: the book
+// columns it had, which outlive the ring (book.js keeps 1,200 s, so a 15m window's first columns go 120 s after its close)
+const atClose = {};
+const deckFeeds = (slug) => ({
+  ...spot.status(),
+  trades: model.key === 'none' || model.key === 'bad' ? 'nokey' : !canSign() ? 'off'
+    : tradeSince[slug] != null ? 'live' : Date.now() - deckRejectedAt < REJECT_MS ? 'refused' : 'off',
+});
+
+// Per-window parts of the deck message every open deck of that window shares this second. A closed window (the panel's
+// settling and settled phases) is drawn as it ended (plan §10): its clock, line and book columns stop at the close.
+function deckShared(m, nowSec) {
+  const phase = phaseOf(m, nowSec, model.results[m.slug]), closed = phase === 'settling' || phase === 'settled';
+  const sec = Math.min(Math.floor(nowSec), m.end), ix = model.index.btc, s = ix?.samples ?? [], last = s.findLast((x) => x.t <= sec);
+  const { ptb, projected } = ptbOf(ix, m, phase, nowSec), btc = last?.px ?? null;
+  const px = []; // BTC on a 2 s grid from start − 180 s: the newest sample within 5 s
+  for (let T = m.start - LEAD, j = 0; T <= sec; T += 2) {
+    while (j < s.length && s[j].t <= T) j++;
+    if (s[j - 1]?.t > T - 5) px.push([T, r2(s[j - 1].px)]);
+  }
+  if (deckBase[m.slug] == null && (ptb ?? btc) != null) deckBase[m.slug] = Math.floor((ptb ?? btc) / ROW) - BAND_ROWS / 2;
+  // the rows the deck shows (specs.md §4 lo/hi): BTC ± 1.25 typical moves left, the price to beat and the line, ± $12
+  const sig = btc && sigUsd(ix.sigma, btc, model.rates?.volByHour, nowSec), mv = 1.25 * (sig || 0) * Math.sqrt(Math.max(0, m.end - nowSec));
+  const ys = [...px.map((p) => p[1]), ...(ptb != null ? [ptb] : []), ...(btc != null ? [btc - mv, btc + mv] : [])];
+  // only a deck open at the close saw the window end: otherwise its last reading is unknown, never the book after the close
+  const k = closed && atClose[m.slug]?.at >= m.end - 5 ? atClose[m.slug] : null;
+  return {
+    ptb, btc, base: deckBase[m.slug] ?? null, last, sec, closed, k,
+    vis: ys.length ? [Math.floor((Math.min(...ys) - 12) / 5) * 5, Math.ceil((Math.max(...ys) + 12) / 5) * 5] : null,
+    d: { v: 1, slug: m.slug, label: m.label, start: m.start, end: m.end, now: sec, ptb: ptb == null ? null : r2(ptb), ptbFinal: ptb != null && !projected,
+      sigma: sig ? r2(sig) : null }, // σ$ as the Finish score uses it, for the deck's rows in view
+    px, feeds: deckFeeds(m.slug), finish: closed ? k?.finish ?? null : undefined,
+  };
+}
+
+// Engine → deck (plan §3.5), once a second to each open deck, in view or not (it reads 5 s of silence as lost contact, as a
+// hidden panel gets its 1 Hz); the book goes out whole for a new window, then from the column the deck last got (bookView's
+// add). An ETH page gets one message, so the deck folds to its bar.
+function pushDecks(nowSec) {
+  const sec = Math.floor(nowSec), shared = new Map();
+  for (const c of conns.values()) {
+    const r = c.rec;
+    if (r.role !== 'deck' || !c.hello) continue;
+    const { market: m } = marketFor(r, nowSec);
+    if (m.asset !== 'btc') {
+      if (c.deck?.slug === m.slug) continue;
+      c.deck = { slug: m.slug, base: null, n: 0 };
+      post(c, { t: 'deck', d: { v: 1, slug: m.slug, label: m.label, start: m.start, end: m.end, now: sec, ptb: null, ptbFinal: false, sigma: null, status: 'eth', feeds: deckFeeds(m.slug), px: [], book: null, finish: null, big: [], bigSince: null } });
+      continue;
+    }
+    if (!r.open) continue;
+    let x = shared.get(m.slug);
+    if (!x) shared.set(m.slug, (x = deckShared(m, nowSec)));
+    const from = x.base != null && c.deck?.slug === m.slug && c.deck.base === x.base ? c.deck.n : null;
+    let book = spot.view({ start: m.start, now: x.sec, ptb: x.ptb, btc: x.btc, base: x.base, from, vis: x.vis });
+    c.deck = { slug: m.slug, base: x.base, n: book.cols ? book.cols.length : book.add.from + book.add.cols.length };
+    const kc = atClose[m.slug]?.cols;
+    if (x.closed) { // NOW, walls and TRADED as they stood at the close (walls still waiting then run to it), else nothing;
+      // the columns kept fill those the ring has dropped since
+      const k = x.k?.book, fill = (cs, i0) => (kc ? cs.map((v, i) => v ?? kc[i0 + i] ?? null) : cs);
+      book = { ...book, cols: book.cols && fill(book.cols, 0), add: book.add && { from: book.add.from, cols: fill(book.add.cols, book.add.from) },
+        now: k?.now ?? null, walls: k?.walls.map((w) => (w.b >= x.k.at ? { ...w, b: m.end } : w)) ?? [],
+        traded: k?.traded ?? null, tradedTotal: k?.tradedTotal ?? null, tradedSince: k?.tradedSince ?? null };
+    }
+    if (x.finish === undefined) x.finish = finishOf(m, x.ptb, book.walls, nowSec);
+    const cols = book.cols ?? (kc?.length >= book.add.from ? [...kc.slice(0, book.add.from), ...book.add.cols] : null); // all the deck has
+    if (x.closed) (atClose[m.slug] ??= {}).cols = cols;
+    else atClose[m.slug] = { at: x.sec, finish: x.finish, book: { now: book.now, walls: book.walls, traded: book.traded, tradedTotal: book.tradedTotal, tradedSince: book.tradedSince }, cols };
+    const off = (v) => v === 'down' || v === 'off';
+    const status = nowSec < m.start ? 'pre' : x.closed ? 'closed'
+      : globalThis.navigator?.onLine === false || (off(x.feeds.coinbase) && off(x.feeds.kraken) && Date.now() - spotOpenedAt > 15e3) ? 'offline'
+      : !x.last || !book.now ? 'warming' : 'ok';
+    const since = tradeSince[m.slug];
+    post(c, { t: 'deck', d: { ...x.d, status, feeds: x.feeds, px: x.px, book, finish: x.finish, big: bigTrades.list(m.slug), bigSince: since > m.start ? since : null } });
+  }
+}
+
 // ---------- alerts ----------
 let audio = null;
 const io = {
@@ -305,7 +488,7 @@ const syncPorts = () => { model.ports = [...conns.values()].map((c) => c.rec); }
 function post(c, msg) {
   try { c.port.postMessage(msg); } catch { conns.delete(c.port); syncPorts(); }
 }
-function broadcast(msg) { for (const c of conns.values()) post(c, msg); }
+function broadcast(msg) { for (const c of conns.values()) if (c.rec.role !== 'deck') post(c, msg); } // flashes are for panels and the dashboard
 
 function guardMarket(c) {
   const ctx = c.rec.role === 'panel' ? c.rec : { ...c.rec, url: '', follow: SERIES.includes(model.settings.watchSeries?.[0]) ? model.settings.watchSeries[0] : 'btc-5m' };
@@ -338,12 +521,14 @@ async function keyChanged({ limited = false } = {}) {
 }
 
 function onPortMessage(c, m) {
-  const { rec } = c, panel = rec.role === 'panel';
+  const { rec } = c, panel = rec.role === 'panel', dash = rec.role === 'dash', deck = rec.role === 'deck';
   model.now = engineNow();
-  const setUrl = (u) => { if (panel && typeof u === 'string' && u.startsWith('https://polymarket.us/')) rec.url = u; };
+  const setUrl = (u) => { if (!dash && typeof u === 'string' && u.startsWith('https://polymarket.us/')) rec.url = u; };
   const setFollow = (f) => { if (SERIES.includes(f)) rec.follow = f; };
+  if (deck) c.deck = null; // the deck's next message carries the whole book, whatever it kept while folded or hidden
   switch (m?.t) {
-    case 'hello': c.hello = true; rec.visible = !!m.visible; setUrl(m.url); setFollow(m.follow); break;
+    case 'hello': c.hello = true; rec.visible = !!m.visible; setUrl(m.url); setFollow(m.follow); if (deck) rec.open = !!m.open; break;
+    case 'deck': if (deck) rec.open = !!m.open; break;
     case 'url': setUrl(m.url); break;
     case 'follow': setFollow(m.series); break;
     case 'visible':
@@ -353,6 +538,7 @@ function onPortMessage(c, m) {
     case 'submitClick': if (panel) model.fillsFeed.fastUntil = model.now + 20e3; break;
     case 'target': if (panel && typeof m.slug === 'string' && (m.step === 1 || m.step === -1)) moveTarget(m.slug, m.step); break;
     case 'resume':
+      if (deck) break; // the deck has no Resume button
       model.signed.stopped = false;
       db.del('meta', 'signedStop').catch(report('signedStop'));
       if (model.key === 'limited') model.key = signer ? 'ok' : 'none';
@@ -360,25 +546,26 @@ function onPortMessage(c, m) {
       poller.refresh();
       break;
     case 'guard': {
-      if (m.action === 'hidden' && !panel) break;
+      if (deck || (m.action === 'hidden' && !panel)) break;
       const r = applyAction(model, { ...m, market: guardMarket(c) });
       if (r.error) { post(c, { t: 'error', text: r.error }); break; }
       setGuard(r.guard);
       r.events.forEach(logEvent);
       break;
     }
-    case 'keyChanged': if (!panel) keyChanged({ limited: m.limited === true }).catch(report('key')); break;
-    case 'refresh': if (!panel && canSign()) poller.backfill(); break;
-    case 'testAlert': if (!panel && typeof m.id === 'string') alerts.test(m.id, model, io); break;
-    case 'rec': if (!panel && m.action === 'exported' && Number.isFinite(m.through)) { recorder.setExported(m.through); due.recPrune = 0; } break;
+    case 'keyChanged': if (dash) keyChanged({ limited: m.limited === true }).catch(report('key')); break;
+    case 'refresh': if (dash && canSign()) poller.backfill(); break;
+    case 'testAlert': if (dash && typeof m.id === 'string') alerts.test(m.id, model, io); break;
+    case 'rec': if (dash && m.action === 'exported' && Number.isFinite(m.through)) { recorder.setExported(m.through); due.recPrune = 0; } break;
   }
 }
 
 chrome.runtime.onConnect.addListener((port) => {
   const s = port.sender, role = port.name;
-  const ok = s?.id === chrome.runtime.id && (role === 'panel' ? s.url?.startsWith('https://polymarket.us/') : role === 'dash' && s.url?.startsWith(DASHBOARD));
+  const page = role === 'panel' || role === 'deck'; // the deck (plan §3.5) is checked like the panel
+  const ok = s?.id === chrome.runtime.id && (page ? s.url?.startsWith('https://polymarket.us/') : role === 'dash' && s.url?.startsWith(DASHBOARD));
   if (!ok) { port.disconnect(); return; }
-  const c = { port, rec: { id: nextPortId++, role, url: role === 'panel' ? s.url : '', visible: false, follow: 'btc-5m' }, hello: false, json: '', sentAt: 0 };
+  const c = { port, rec: { id: nextPortId++, role, url: page ? s.url : '', visible: false, follow: 'btc-5m', ...(role === 'deck' && { open: false }) }, hello: false, json: '', sentAt: 0 };
   conns.set(port, c);
   syncPorts();
   port.onMessage.addListener((m) => { ready.then(() => onPortMessage(c, m)).catch(report('port')); });
@@ -403,14 +590,14 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 // ---------- value-snipe log (never shown: exported with the journal JSON for forward-testing the lights) ----------
 const candles = createCandles();
 const snipes = new Set(); // slugs already logged; one row per window, at its first value buy on the live book
-let snipeMarkets = []; // this session's logged windows, so their result gets fetched after the panel moves on
+let resultMarkets = []; // this session's logged snipes and graded Finish scores, so their result gets fetched after the page moves on
 function logSnipes(panels, nowSec) {
   for (const p of panels) {
     const mk = marketFor(p, nowSec).market, v = snipes.has(mk.slug) ? null : valueFor(model, mk);
     const sd = v?.hit && sidesOf(model, mk, 'pre');
     if (!sd || sd.up.source !== 'ws' || !model.lightUp) continue;
     const dog = v.side === 'up' ? 'down' : 'up', R = model.settings.value[mk.horizon], L = lightsOf(model.lightUp, dog === 'up' ? 1 : -1); // always the underdog, even while holding
-    snipes.add(mk.slug); snipeMarkets.push(mk);
+    snipes.add(mk.slug); resultMarkets.push(mk);
     db.put('snipes', {
       slug: mk.slug, ts: model.now, horizon: mk.horizon, secsLeft: v.secsLeft, gap: v.gap, fav: v.side, favOdds: v.odds, quiet: v.quiet,
       dog, dogAsk: sd[dog].ask, dogBid: sd[dog].bid, theta: model.theta.value, rule: { minMins: R.minMins, maxGap: R.maxGap, minOdds: R.minOdds },
@@ -432,7 +619,7 @@ function pushStates() {
       if (!c.hello || (!c.rec.visible && t - c.sentAt < 1000)) continue; // a hidden panel only needs to know it is alive: 1 Hz
       const state = buildPanelState(model, c.rec), json = JSON.stringify(state);
       if (state && json !== c.json) { c.json = json; c.sentAt = t; post(c, { t: 'state', state }); }
-    } else if (t - c.sentAt >= 1000) { // ≤ 1 Hz on change, and a heartbeat at least every 2 s
+    } else if (c.rec.role === 'dash' && t - c.sentAt >= 1000) { // ≤ 1 Hz on change, and a heartbeat at least every 2 s
       const state = buildDashState(model), json = JSON.stringify(state);
       if (state && (json !== c.json || t - c.sentAt >= 2000)) { c.json = json; c.sentAt = t; post(c, { t: 'dash', state }); }
     }
@@ -469,8 +656,8 @@ function tick() {
   for (const a of watch.assets) ensureIndex(a);
   // an open crypto bet counts until it resolves or turns unresolved (30 min after its window), as in state.js
   const holding = model.bets.some((b) => b.status === 'open' && b.market && nowSec <= b.market.end + 1800);
-  const panels = model.ports.filter((p) => p.role === 'panel');
-  const visible = panels.some((p) => p.visible), live = panels.length > 0 || holding;
+  const panels = model.ports.filter((p) => p.role === 'panel'), views = model.ports.filter(isView);
+  const visible = views.some((p) => p.visible), live = views.length > 0 || holding;
 
   // I/O cadences (G8). In a final minute polls land every 0.75–1 s, so every second of the settlement average gets a print
   // (≤ 1.33 req/s on the public gateway, where three 429s stop it).
@@ -478,13 +665,19 @@ function tick() {
   if (live && watch.assets.length && !indexBusy && Date.now() - indexAt >= (visible || holding ? (finalMin ? 750 : 1000) : 5000)) {
     pollIndex(watch.assets, markets).catch(report('index'));
   }
-  snipeMarkets = snipeMarkets.filter((m) => nowSec < m.end + 600 && !model.results[m.slug]);
-  pollExact([...markets, ...snipeMarkets], nowSec);
+  resultMarkets = resultMarkets.filter((m) => nowSec < m.end + 600 && !model.results[m.slug]);
+  pollExact([...markets, ...resultMarkets], nowSec);
   pollSettlements(markets, nowSec);
-  pollOdds(panels.map((p) => marketFor(p, nowSec).market).filter(Boolean), nowSec);
+  const shown = views.map((p) => [p, marketFor(p, nowSec).market]); // [port, its market] of every panel and deck
+  pollOdds(shown.map(([, m]) => m), nowSec);
   const recSet = model.settings.record && !(Date.now() - recRejectedAt < REJECT_MS) ? recSlugs(nowSec) : [];
-  tradeOn = canSign() && recSet.length > 0;
-  sock.setSlugs(canSign() ? [...(live ? watch.slugs : []), ...recSet] : [], { tradeSlugs: tradeOn ? recSet : [] });
+  const deckSet = Date.now() - deckRejectedAt < REJECT_MS ? [] : deckSlugs(nowSec);
+  recTrade = canSign() && recSet.length > 0; deckTrade = canSign() && deckSet.length > 0;
+  const tradeSet = recTrade || deckTrade ? [...new Set([...recSet, ...deckSet])] : [];
+  sock.setSlugs(canSign() ? [...(live ? watch.slugs : []), ...recSet] : [], { tradeSlugs: tradeSet });
+  tradesStep(tradeSet, nowSec);
+  spotStep(shown.some(([p, m]) => p.role === 'deck' && p.open && m.asset === 'btc' && nowSec >= m.start - LEAD - 60 && nowSec < m.end));
+  for (const m of new Map(shown.map(([, m]) => [m.slug, m])).values()) if (hasAids(m)) updateAids(m, nowSec);
   if (!sock.synced()) recStep(); // a resubscribe opens its gap now, not a tick after the new snapshot may already be in
   sock.tick(Date.now());
   if ((model.rec.reason == null || model.rec.reason === 'resub') && every('recClock', 600e3)) clockAnchor().catch(report('clock'));
@@ -512,6 +705,7 @@ function tick() {
       const up = upChanceOf(sidesOf(model, m, 'pre')?.up); // 'pre' skips the history lookup, which this does not need
       if (up != null) (model.upHist[m.slug] ??= []).push({ t: second, up });
     }
+    pushDecks(nowSec);
   }
   const V = model.settings.value;
   if (panels.length && watch.assets.includes('btc') && (V['5m'].on || V['15m'].on)) {
@@ -534,7 +728,7 @@ function runRules() {
 // drop per-slug and per-second memory for windows nobody watches any more
 function prune(watched, nowSec) {
   const old = (slug) => !watched.has(slug) && (parseMarket(slug)?.end ?? 0) < nowSec - 3600;
-  for (const map of [model.books, model.odds, model.lockSamples, model.upHist, oddsAt, settleTries]) for (const k of Object.keys(map)) if (old(k)) delete map[k];
+  for (const map of [model.books, model.odds, model.lockSamples, model.upHist, oddsAt, settleTries, model.aids, frozen, deckBase, atClose]) for (const k of Object.keys(map)) if (old(k)) delete map[k];
   for (const s of Object.keys(exactTries)) if (+s < nowSec - 7200) delete exactTries[s];
   for (const ix of Object.values(model.index)) for (const s of Object.keys(ix.avg)) if (+s < nowSec - DAY_S) delete ix.avg[s];
   if (every('pruneResults', 3600e3)) pruneResults().catch(report('prune'));
@@ -563,11 +757,14 @@ async function loadSettings() {
 }
 
 async function boot() {
-  const [settings, rates, fills, resolutions, results, guardRow, targetsRow, s, signedStop, recMeta, recWarned, snipeRows, fillsV] = await Promise.all([
+  const [settings, rates, fills, resolutions, results, guardRow, targetsRow, s, signedStop, recMeta, recWarned, snipeRows, fillsV, gradeRows, aidRecords] = await Promise.all([
     loadSettings(),
     fetch(new URL('../data/base-rates.json', import.meta.url)).then((r) => r.json()),
     db.getAll('fills'), db.getAll('resolutions'), db.getAll('results'), db.get('meta', 'guard'), db.get('meta', 'targets'), loadSigner(engineNow),
     db.get('meta', 'signedStop'), db.get('meta', 'rec'), db.get('meta', 'recWarned'), db.getAll('snipes'), db.get('meta', 'fillsV'),
+    db.getAll('grades'),
+    // the aids' records are shown, never needed: without the file the record lines read as missing
+    fetch(chrome.runtime.getURL('data/aid-records.json')).then((r) => (r.ok ? r.json() : null)).catch(() => null),
   ]);
   recorder.boot(recMeta?.v ?? null); // the engine gap from the last flush to now
   recWarnedAt = recWarned?.v ?? null;
@@ -577,6 +774,24 @@ async function boot() {
   model.results = Object.fromEntries(results.filter((r) => !staleResult(r, keep, Date.now()))
     .map(({ slug, upWon, closeAvg, ptb, official }) => [slug, { upWon, closeAvg, ptb, official }]));
   model.guard = guardRow?.v ?? initialGuard(fmt.dayKey(Date.now()));
+  model.aidRecords = aidRecords;
+  for (const g of gradeRows) grades.set(g.slug, g);
+  model.finishRec = finishRecord(gradeRows);
+  for (const g of gradeRows) completeGrade(g.slug, model.results[g.slug]?.upWon); // a result that came in while the engine was down
+  // a grade whose result was still out at the restart (up to a day old): within 10 min of its close the 1 s index gets it, as
+  // for this session's grades; an older one gets one official-settlement try each, one at a time
+  const late = [];
+  for (const g of gradeRows) {
+    const m = g.upWon == null && parseMarket(g.slug);
+    if (!m || m.end <= nowSec - DAY_S) continue;
+    if (nowSec < m.end + 600) resultMarkets.push(m); else late.push(m.slug);
+  }
+  (async () => {
+    for (const slug of late) {
+      const v = await fetchSettlement(model.gateway, slug);
+      if (v != null) setResult(slug, { closeAvg: null, ptb: null, upWon: v, official: true });
+    }
+  })().catch(report('settlement'));
   // a target outlives its window by a day at most
   model.targets = Object.fromEntries(Object.entries(targetsRow?.v ?? {}).filter(([slug]) => (parseMarket(slug)?.end ?? 0) > nowSec - DAY_S));
   signer = s;

@@ -49,13 +49,14 @@ export function card({ title, span = 12, actions, body, cls, tip }) {
     body);
 }
 
-export function kpi({ label, value, sub, strip, tone }) {
+// tip: hover text on the label. cap: the caption under the strip (null for none).
+export function kpi({ label, value, sub, strip, tone, tip, cap = strip && 'last 7 trading days' }) {
   return h('section', { class: 'card kpi' },
-    h('h2', { class: 'micro' }, label),
+    h('h2', { class: ['micro', tip && 'has-tip'], 'data-tip': tip }, label),
     h('div', { class: ['kpi-value num', tone] }, units(value)),
     h('div', { class: 'kpi-sub num' }, sub),
     strip && h('div', { class: 'kpi-strip' }, strip),
-    strip && h('div', { class: 'kpi-cap' }, 'last 7 trading days'));
+    cap && h('div', { class: 'kpi-cap' }, cap));
 }
 
 // tone: 'warn' (amber dot + text), 'outline', or none (grey fill).
@@ -80,11 +81,24 @@ export function toggle({ label, hideLabel, checked, onChange }) {
   return h(hideLabel ? 'span' : 'label', { class: 'switch-row' }, !hideLabel && h('span', {}, label), state, b);
 }
 
+// A redraw swaps in new controls, which drops keyboard focus to the page. keepFocus(box, draw) runs draw() and, if focus
+// was inside box on a control draw() removed, focuses the new control with the same name (data-k, else its group's
+// label and its own label or text), else the control now at its place (after a removed chip, the next one).
+const focusables = (box) => [...box.querySelectorAll('button:not(:disabled), select, input, [tabindex="0"]')];
+const focusId = (x) => x.dataset.k ?? `${x.closest('[role="group"][aria-label]')?.getAttribute('aria-label') ?? ''}|${x.getAttribute('aria-label') ?? x.textContent}`;
+export function keepFocus(box, draw) {
+  const a = document.activeElement, i = box.contains(a) ? focusables(box).indexOf(a) : -1, id = i >= 0 && focusId(a);
+  draw();
+  if (i < 0 || a.isConnected) return;
+  const now = focusables(box);
+  (now.find((x) => focusId(x) === id) ?? now[Math.min(i, now.length - 1)])?.focus();
+}
+
 // Pill group. Single: value = one option value. multi: value = array, any number pressed (none = no filter).
 export function segmented({ options, value, onChange, multi = false, label }) {
   let cur = multi ? [...(value || [])] : value;
   const g = h('div', { class: 'seg', role: 'group', 'aria-label': label });
-  const draw = () => g.replaceChildren(...options.map((o) => {
+  const draw = () => keepFocus(g, () => g.replaceChildren(...options.map((o) => {
     const on = multi ? cur.includes(o.value) : cur === o.value;
     return h('button', {
       type: 'button', 'aria-pressed': String(on), onclick: () => {
@@ -96,7 +110,7 @@ export function segmented({ options, value, onChange, multi = false, label }) {
       },
       'data-tip': o.tip,
     }, o.label);
-  }));
+  })));
   draw();
   return g;
 }
@@ -142,7 +156,7 @@ export function table({ columns, rows, onRow, sort, onSort, hidden = [], selecte
     return h('th', { class: [c.num && 'num', c.cls], scope: 'col', 'aria-sort': on ? (s.dir === 'asc' ? 'ascending' : 'descending') : null },
       c.sort ? h('button', {
         type: 'button', class: ['th-sort', on && s.dir],
-        onclick: () => { s = { key: c.key, dir: on && s.dir === 'desc' ? 'asc' : 'desc' }; onSort?.(s); drawHead(); drawBody(); },
+        onclick: () => { s = { key: c.key, dir: on && s.dir === 'desc' ? 'asc' : 'desc' }; onSort?.(s); keepFocus(head, drawHead); drawBody(); },
       }, c.label, icon('chevron', { size: 12 })) : c.label);
   }));
   const drawBody = () => {
@@ -190,12 +204,12 @@ export function verdictChip(v, onClick) {
     v.figure && h('span', { class: 'v-fig num' }, v.figure));
 }
 
-const FEEDS = [['brti', 'BTC'], ['book', 'Share prices'], ['fills', 'Trades']];
+const FEEDS = [['brti', 'BTC price'], ['book', 'Share prices'], ['fills', 'Your trades']];
 // One feed: 6px dot (filled or ring) + label (+ age, "down" or "off"), per the feed table in spec D.
 const FEED_TIP = {
-  BTC: 'BTC price\nThe live CF Benchmarks BTC index. Windows settle on it: Up wins if its 60-second average at the close is at or above the one at the start.',
+  'BTC price': 'BTC price\nThe live CF Benchmarks BTC index. Windows settle on it: Up wins if its 60-second average at the close is at or above the one at the start.',
   'Share prices': 'Share prices\nThe Polymarket order book: buy and sell prices for the windows you watch. Sell-now values and chances come from it.',
-  Trades: 'Trades\nYour own buys and sells, read from your account with your API key. Your bets, P&L and guardrails update from them.',
+  'Your trades': 'Your trades\nYour own buys and sells, read from your account with your API key. Your bets, profit and loss, and guardrails update from them.',
 };
 const FEED_STATE = { live: 'Live: up to date.', delayed: 'Delayed: public 1-minute odds (no working API key); last update {age} ago.', stale: 'Stale: no update for {age}; numbers that use it may be out of date.',
   down: 'Down: no data coming in. It usually recovers by itself; if not, check Settings.', off: 'Off: not running right now.' };
@@ -269,7 +283,7 @@ export function eventView(e) {
     // requested / confirmed / cancelled come from the old 24h raise lock and still show for older events
     const [ask, done] = e.ruleId === 'revengeSecs' ? ['shorten', 'shortened'] : ['raise', 'raised'];
     const moved = d.from == null ? 'set' : d.to == null ? 'cleared' : d.to > d.from ? (e.ruleId === 'revengeSecs' ? 'lengthened' : 'raised') : (e.ruleId === 'revengeSecs' ? 'shortened' : 'lowered');
-    const step = { requested: `${ask} requested`, confirmed: done, applied: moved, cancelled: 'change cancelled', on: 'switched on', off: 'switched off' }[d.step] ?? d.step;
+    const step = { requested: `${ask} requested`, confirmed: done, applied: moved, cancelled: 'change canceled', on: 'switched on', off: 'switched off' }[d.step] ?? d.step;
     const action = d.step === 'on' || d.step === 'off' ? fieldVal(e.ruleId, d.from) : `${fieldVal(e.ruleId, d.from)} → ${fieldVal(e.ruleId, d.to)}${d.step === 'requested' ? ` · ready ${at(e.ts + 864e5)}` : ''}`;
     return { icon: 'info', tone: 'calm', what: `${FIELD[e.ruleId] ?? e.ruleId} ${step}`, action };
   }

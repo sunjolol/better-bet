@@ -81,6 +81,13 @@
   --chart-fee: rgba(255, 146, 173, 0.45);   /* fees: 45deg hatch, 1.5px lines 5px apart, in the gross-net gap and fee bars */
   --chart-neg-hatch: rgba(237, 238, 240, 0.18); /* heatmaps: 45deg hatch (1px lines 4px apart) over negative cells, so sign never rests on hue */
   --chart-net: #edeef0;     /* net P&L line (solid) */
+  /* Reading aids on the panel chart: a fourth job, in hues no side, money or status color uses. Themes override them. */
+  --aid-wave: #e8d44a;      /* Waves: legs, numbered disks, target box, record label. Lemon, not amber: amber sat 20° of
+                               hue from Down orange #ffa057 (Instrument's approved pair is 33° apart); this is 45° */
+  --aid-wave-hi: #f4e78c;   /* Waves key text while on */
+  --aid-proj: #b9a6ff;      /* Project: band, paths, projected path, close chip, record label */
+  --aid-proj-hi: #d9ceff;   /* Project key text while on */
+  --aid-plate: #111113;     /* chips, label plates, halos and disk text over the chart */
 
   /* Typography. Every number uses .num (tabular digits). */
   /* --font-page is set on the panel host from the page's own computed body font (polymarket.us loads Inter under a hashed name). */

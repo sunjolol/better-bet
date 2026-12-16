@@ -23,14 +23,15 @@ function hatch(svg) {
   return `fill:url(#${id})`;
 }
 
-// Redraws draw(width) into box whenever its width changes.
-export function fit(box, draw) {
-  let w = 0;
+// Redraws draw(width) into box whenever its width changes; {height: true} calls draw(width, height) and redraws when
+// either changes (for a chart that fills a box sized by CSS).
+export function fit(box, draw, { height = false } = {}) {
+  let key = '';
   // redraw on the next frame: a redraw inside the callback can resize the box again ("ResizeObserver loop" error)
   const ro = new ResizeObserver(() => requestAnimationFrame(() => {
     if (!box.isConnected) return ro.disconnect();
-    const cw = Math.floor(box.clientWidth);
-    if (cw && cw !== w) { w = cw; box.replaceChildren(draw(cw)); }
+    const cw = Math.floor(box.clientWidth), ch = Math.floor(box.clientHeight), k = height ? `${cw}x${ch}` : `${cw}`;
+    if (cw && (!height || ch) && k !== key) { key = k; box.replaceChildren(height ? draw(cw, ch) : draw(cw)); }
   }));
   ro.observe(box);
   return box;
@@ -256,5 +257,74 @@ export function gapHist({ width, rows, max = 600, bin = 30, rowH = 24, labelW = 
     if (r.median != null) svg.append(s('rect', { x: X(r.median) - 2, y: base - 12, width: 4, height: 14, class: 'tick-median', 'data-tip': `Median wait ${r.label}: ${Math.round(r.median)}s\nHalf your bets ${r.label} came sooner than this.` }));
   });
   for (let m = 0; m <= max / 60; m += 2) svg.append(txt(X(m * 60), rows.length * rowH + axisH / 2 + 2, m ? `${m}m` : '0', 'ax', 'middle'));
+  return svg;
+}
+
+// Average width of one character of an axis label in the current theme (px); 7 (the widest theme font) with no layout.
+function axChar(sample, size) {
+  const t = s('text', { class: 'ax', style: size ? `font-size:${size}px` : null }, sample);
+  const probe = s('svg', { class: 'chart', style: 'position:absolute;visibility:hidden' }, t);
+  document.body.append(probe);
+  const w = t.getComputedTextLength();
+  probe.remove();
+  return w ? w / sample.length : 7;
+}
+
+// Stats slices: net after fees per slice from a zero line, the part lost to fees striped inside each loss bar (at its
+// outer end), the value above or below the bar, the label and "N bets" under it. Slices under minN bets are faded,
+// empty ones grey. slices: [{n, net, fees}] (engine/stats.js slicesBy); tips[i] per slice; onSlice(i) makes bars clickable.
+export function sliceBars({ width, height = 240, slices, labels, tips = [], values = true, minN = 20, onSlice }) {
+  const svg = root(width, height, 'Net after fees by slice');
+  if (onSlice) svg.setAttribute('role', 'group'); // role img would hide the clickable bars from screen readers
+  const m = { l: 44, r: 8, t: 18, b: 44 }, W = width - m.l - m.r, H = height - m.t - m.b, gw = W / (slices.length || 1);
+  const vals = slices.filter((x) => x.n).map((x) => x.net);
+  // narrow slots (laptop widths): whole-dollar values and bare counts beside a "bets" row label, so neighbors never
+  // overlap (widths from character counts at the theme's measured axis font: Obsidian's mono is about 25% wider)
+  const mc = axChar('−$1,234.56'), bc = axChar('1234 bets', 11);
+  const tight = slices.some((x) => x.n && Math.max(fmt.money(x.net).length * mc, `${x.n} bets`.length * bc) + 4 > gw);
+  const val = (v) => fmt.money(v, tight ? { dp: 0 } : undefined);
+  const lo = Math.min(0, ...vals) * 1.12, hi = Math.max(0, ...vals) * 1.12 || 1;
+  const Y = (v) => m.t + ((hi - v) / (hi - lo || 1)) * H;
+  yAxis(svg, ticks(lo, hi, 4), Y, m.l, m.l + W, yMoney);
+  const id = `pmh-feepart-${++uid}`; // light stripes over the loss color (--on-strong: white in every theme)
+  svg.append(s('defs', {}, s('pattern', { id, width: 4, height: 4, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' },
+    s('rect', { width: 1.5, height: 4, class: 'fee-stripe' }))));
+  const bw = Math.min(56, gw * 0.6);
+  slices.forEach((sl, i) => {
+    const x = m.l + i * gw + (gw - bw) / 2, cx = x + bw / 2, click = onSlice && sl.n > 0;
+    const g = s('g', { 'data-tip': tips[i], class: click ? 'click' : null, tabindex: click ? 0 : null, role: click ? 'button' : null },
+      s('rect', { x: m.l + i * gw, y: m.t, width: gw, height: height - m.t, class: 'slot' }));
+    if (sl.n) {
+      const y0 = Y(0), y1 = Y(sl.net), y = Math.min(y0, y1), hh = Math.max(1, Math.abs(y1 - y0));
+      const bar = s('g', { class: sl.n < minN ? 'thin' : null }, s('rect', { x, y, width: bw, height: hh, class: sl.net < 0 ? 'bar-loss' : 'bar-gain' }));
+      if (sl.net < 0 && sl.fees > 0) { const fh = Math.min(hh, (sl.fees / -sl.net) * hh); bar.append(s('rect', { x, y: y + hh - fh, width: bw, height: fh, rx: 3, fill: `url(#${id})`, class: 'fee-part' })); }
+      g.append(bar);
+      if (values) g.append(s('text', { x: cx, y: sl.net < 0 ? y + hh + 12 : y - 6, class: 'ax', 'text-anchor': 'middle', style: 'fill:var(--text-2)' }, val(sl.net)));
+    }
+    // inline fills: the themes' .chart .ax rule outranks any class here
+    g.append(s('text', { x: cx, y: m.t + H + 20, class: 'ax', 'text-anchor': 'middle', style: sl.n ? null : 'fill:var(--text-off)' }, labels[i]),
+      sl.n ? s('text', { x: cx, y: m.t + H + 35, class: 'ax', 'text-anchor': 'middle', style: 'font-size:11px;fill:var(--text-3)' }, tight ? sl.n : `${sl.n} ${sl.n === 1 ? 'bet' : 'bets'}`) : null);
+    if (click) {
+      g.setAttribute('aria-label', `${labels[i]}: ${fmt.money(sl.net)}, ${sl.n} ${sl.n === 1 ? 'bet' : 'bets'}`);
+      g.addEventListener('click', () => onSlice(i));
+      g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSlice(i); } });
+    }
+    svg.append(g);
+  });
+  if (tight && vals.length) svg.append(s('text', { x: m.l - 8, y: m.t + H + 35, class: 'ax', 'text-anchor': 'end', style: 'font-size:11px;fill:var(--text-3)' }, 'bets'));
+  return svg;
+}
+
+// Underwater strip: how far the running total sat below its best at each trading day's end (values = [[day, v ≤ 0]]
+// from betStats().uw), as an area hanging from a zero line, with a dot at the lowest day.
+export function underwater({ width, height = 28, values }) {
+  const svg = root(width, height, 'How far below your best total you were each day');
+  svg.append(hLine(0, width, 1, 'zero'));
+  const lo = Math.min(0, ...values.map((x) => x[1]));
+  if (!values.length || lo === 0) return svg;
+  const n = values.length, X = (i) => (n > 1 ? (i / (n - 1)) * width : width), Y = (v) => 1 + (v / lo) * (height - 4);
+  const k = values.findIndex((x) => x[1] === lo);
+  svg.append(s('path', { d: `M0 1${values.map((x, i) => `L${X(i).toFixed(1)} ${Y(x[1]).toFixed(1)}`).join('')}L${width} 1Z`, class: 'uw-area' }),
+    s('circle', { cx: X(k), cy: Y(lo), r: 3, class: 'uw-low' }));
   return svg;
 }

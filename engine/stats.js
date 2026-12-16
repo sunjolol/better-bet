@@ -25,7 +25,7 @@ export function dayOf(bet) {
 }
 
 let hourFmt;
-const localHour = (ms) => Number((hourFmt ??= new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: globalThis.fmt.TZ })).format(ms));
+export const localHour = (ms) => Number((hourFmt ??= new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: globalThis.fmt.TZ })).format(ms));
 
 // Linear-interpolated quantile of numbers (null for an empty list).
 export function quantile(xs, q) {
@@ -210,4 +210,70 @@ export function curve(bets, fromMs = 0) {
   let gross = 0, net = 0, fees = 0;
   return bets.filter((b) => done(b) && b.t0 >= fromMs).map((b) => ({ b, t: doneAt(b) })).sort((x, y) => x.t - y.t)
     .map(({ b, t }) => ({ t, gross: (gross += b.gross), net: (net += b.pnl), fees: (fees += b.fees), slug: b.slug, auto: b.auto ?? [] }));
+}
+
+// Stats tab (specs §6). Everything below counts completed bets only.
+
+// Per-bet mean and its 90% range. With 5 or more trading days the standard error is clustered by trading day (a bad
+// day's bets move together; research/exit_lab.py cl()); with fewer days it is iid (sd with n − 1). Under 2 bets: no range.
+function meanRange(fin) {
+  const n = fin.length, mean = n ? sum(fin, (b) => b.pnl) / n : null;
+  if (n < 2) return { mean, lo: null, hi: null };
+  const r = new Map();
+  for (const b of fin) r.set(dayOf(b), (r.get(dayOf(b)) ?? 0) + b.pnl - mean);
+  const G = r.size, se = G >= 5
+    ? Math.sqrt((sum([...r.values()], (x) => x * x) * G) / (G - 1)) / n
+    : Math.sqrt(sum(fin, (b) => (b.pnl - mean) ** 2) / (n - 1) / n);
+  return { mean, lo: mean - 1.645 * se, hi: mean + 1.645 * se };
+}
+
+// One slice: n, net and fees, per = net per bet, lo/hi = its 90% range, won = share that made money (null when empty).
+export function sliceOf(bets) {
+  const fin = bets.filter(done), { mean, lo, hi } = meanRange(fin);
+  return { n: fin.length, net: sum(fin, (b) => b.pnl), fees: sum(fin, (b) => b.fees), per: mean, lo, hi, won: fin.length ? fin.filter(isWin).length / fin.length : null };
+}
+
+// KPIs. made = share that made money; needed = the break-even share −avgLoss/(avgWin − avgLoss), null unless there is
+// at least one win and one loss. Biggest drop: the running net in completion order from a best of 0; dd (≤ 0) is the
+// deepest fall below the best so far, ddFrom/ddTo (ms) when the net was last at that best and when it hit that low
+// (ddFrom = the first bet's start when the best is the 0 before any bet), nowBelow = best − final net. uw = [[dayKey, running net at the
+// trading day's end − its best so far]] for the underwater strip.
+export function betStats(bets) {
+  const fin = bets.filter(done), n = fin.length, wins = fin.filter(isWin), losses = fin.filter(isLoss);
+  const avg = (xs) => (xs.length ? sum(xs, (b) => b.pnl) / xs.length : null), avgWin = avg(wins), avgLoss = avg(losses);
+  let peak = 0, peakAt = n ? fin.reduce((m, b) => Math.min(m, b.t0), Infinity) : null, run = 0, dd = 0, ddFrom = null, ddTo = null;
+  for (const p of curve(fin)) {
+    run = p.net;
+    if (run >= peak - EPS) { peak = Math.max(peak, run); peakAt = p.t; } // the last time at the best: a drop starts where the fall does
+    if (run - peak < dd - EPS) { dd = run - peak; ddFrom = peakAt; ddTo = p.t; }
+  }
+  const days = new Map();
+  for (const b of fin) days.set(dayOf(b), (days.get(dayOf(b)) ?? 0) + b.pnl);
+  let r = 0, pk = 0;
+  const uw = [...days].sort(([a], [b]) => (a < b ? -1 : 1)).map(([d, x]) => { r += x; pk = Math.max(pk, r); return [d, r - pk]; });
+  return {
+    n, net: sum(fin, (b) => b.pnl), fees: sum(fin, (b) => b.fees), staked: sum(fin, (b) => b.cost), ...meanRange(fin),
+    made: n ? wins.length / n : null, needed: avgWin != null && avgLoss != null ? -avgLoss / (avgWin - avgLoss) : null, avgWin, avgLoss,
+    dd, ddFrom, ddTo, nowBelow: Math.max(0, peak - run), uw,
+  };
+}
+
+// Average-entry buckets [lo, hi) in dollars; 1.01 keeps 100¢ inside the last one.
+export const PRICE_BUCKETS = [[0, 0.2, '0–20¢'], [0.2, 0.35, '20–35¢'], [0.35, 0.65, '35–65¢'], [0.65, 0.8, '65–80¢'], [0.8, 1.01, '80–100¢']];
+const KEYS = {
+  hour: (b) => localHour(b.t0), // wall clock in fmt.TZ, 0–23
+  weekday: (b) => new Date(`${dayOf(b)}T12:00Z`).getUTCDay(), // of the 6 AM trading day, 0 = Sunday
+  price: (b) => (b.entry == null ? null : PRICE_BUCKETS.findIndex(([, hi]) => b.entry < hi - EPS)), // cost/qty can land a hair under an edge
+  market: (b) => (b.market ? `${b.market.asset.toUpperCase()} ${b.market.horizon}` : 'Other'),
+};
+// Which slice a bet is in; the dashboard's filterBets f.only uses it too, so a click-through matches its bar.
+export const sliceKey = (kind, bet) => KEYS[kind]?.(bet); // an unknown kind (a stale route) gives undefined instead of throwing
+
+// [{key, ...sliceOf}] by kind: 'hour' (all 24), 'weekday' (Sun–Sat), 'price' (every PRICE_BUCKETS index),
+// 'market' (only markets with bets, most bets first).
+export function slicesBy(bets, kind) {
+  const groups = new Map();
+  for (const b of bets) if (done(b)) { const k = sliceKey(kind, b); (groups.get(k) ?? groups.set(k, []).get(k)).push(b); }
+  if (kind === 'market') return [...groups].map(([key, xs]) => ({ key, ...sliceOf(xs) })).sort((a, b) => b.n - a.n || a.key.localeCompare(b.key));
+  return Array.from({ length: kind === 'hour' ? 24 : kind === 'weekday' ? 7 : PRICE_BUCKETS.length }, (_, key) => ({ key, ...sliceOf(groups.get(key) ?? []) }));
 }

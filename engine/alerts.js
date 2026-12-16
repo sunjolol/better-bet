@@ -84,7 +84,7 @@ export function detect(model) {
     Object.assign(st, { at: now, armed: false });
     const k = `${mk.slug}:${v.side}`; // a repeat replaces its notification rather than stacking another
     out.push(fire('value_buy', 'info', `value_buy:${k}`, `${labelOf(mk)} · value buy`,
-      `${v.side === 'up' ? 'Up' : 'Down'} ${fmt.pct(v.odds)} · ${fmt.countdown(v.secsLeft)} left · ${fmt.usd(Math.abs(v.gap), 0)} from start`, mk.pageSlug));
+      `${v.side === 'up' ? 'Up' : 'Down'} ${fmt.pct(v.odds)} · ${fmt.countdown(v.secsLeft)} left · BTC ${fmt.gap(v.gap)} the price to beat`, mk.pageSlug));
   }
   return out;
 }
@@ -141,8 +141,8 @@ const SAMPLE = {
   stale: ['Data stale', 'Share prices 12s old while you hold a bet'],
   guard_warning: ['Warning', '3 losses in a row · −$7.40'],
   guard_stop: ['Stop', 'Daily limit hit · −$15.20'],
-  reality_check: ['Session check', '1h 00m session · 9 bets · −$3.20'],
-  value_buy: ['BTC 15m · value buy', 'Up 68% · 10:52 left · $118 from start'],
+  reality_check: ['Session check', '1 hr 0 min session · 9 bets · −$3.20'],
+  value_buy: ['BTC 15m · value buy', 'Up 68% · 10:52 left · BTC $118 above the price to beat'],
 };
 
 // Settings → Test: plays now and notifies now, whatever the visibility and toggles.

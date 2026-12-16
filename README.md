@@ -9,7 +9,9 @@ A read-only companion for [Polymarket US](https://polymarket.us) crypto Up/Down 
 - **Live panel on the market page.** It shows who is leading and by how much, the time left, and what each side really costs (ask plus fee). While you hold a bet it shows what selling right now would pay after fees.
 - **Guardrails for tilt.** Daily loss limit, fee budget, losing streak, cool-down after a loss, and a session check. They warn you but never block a bet.
 - **Your real P&L after fees.** It rebuilds every bet from your fills, so today, this week and all time show the result before and after fees.
-- **Dashboard in its own tab.** Pages: Today, Journal, Tilt & habits, Costs, Market lab (historical base rates) and Settings.
+- **Deck on BTC market pages.** It sits above Polymarket's chart, which moves down below it: the BTC order book on Coinbase and Kraken as a heat map of waiting orders, a Reading gauge that averages four signals into one number, and big trades of $50 or more in the market. Fold it to a thin bar to bring their chart back up.
+- **Reading aids on the panel chart (BTC).** Waves draws an Elliott wave count and its target box. Project draws a projected path and the range BTC reaches 8 times in 10. Each shows its record over past windows next to luck or the market's favorite; neither is a tested edge.
+- **Dashboard in its own tab.** Pages: Today, Journal, Stats, Tilt & habits, Costs, Market lab (historical base rates and a Strategy builder that tests your own rules on past windows) and Settings.
 - **Recorder (off by default).** Settings → Recorder records BTC 5m and 15m order books and trades for research and exports them as `.jsonl.gz`. While on, it keeps a live connection open on your API key whenever the browser is open; read the card before you turn it on.
 - **Read-only.** It never places, changes or cancels an order. The code has no order endpoints.
 
@@ -52,8 +54,9 @@ Every limit has an on/off switch in Settings. Changes and switches apply at once
 - **Alt+Shift+U** collapses the panel to a thin rail and opens it again. The collapse button at the top of the panel does the same.
 - The panel shows only on Up/Down market pages. On other polymarket.us pages it stays hidden and Alt+Shift+U does nothing.
 - **Live Up/Down prices:** with your key set, the Up and Down prices on Polymarket's order ticket and on the two buttons under the chart come from BetterBet's live feed, marked by a small dot before the number ("Up • 59%"). They are the buy prices (the ask), the same numbers Polymarket shows. When nobody is selling a side (often late in a window), that side shows a dash. If Polymarket's own numbers stop moving while the live price moves, the dot turns amber: refresh the page before you buy, because the ticket itself may be working from the old price. Without a live feed the buttons show Polymarket's own numbers.
+- **Deck:** on BTC 5m and 15m pages it opens above Polymarket's chart. The arrow at its top right folds it to a thin bar and back. In a narrow window it stays folded and says why.
 - **Dashboard:** click the extension's toolbar icon. The grid icon on the panel also opens it.
-- **Themes:** Settings → Appearance has four looks for the dashboard: Frost (the default, light), Obsidian, Instrument and Classic (the original flat dark one). Panel on Polymarket, just below, sets the side panel: "Same as dashboard" (the default) or any of the four on its own, so the dashboard and the panel can differ. A change shows on an open polymarket.us tab at once.
+- **Themes:** Settings → Appearance has four looks for the dashboard: Frost (the default, light), Obsidian, Instrument and Classic (the original flat dark one). Panel on Polymarket, just below, sets the side panel: "Same as dashboard" (the default) or any of the four on its own, so the dashboard and the panel can differ. A change shows on an open polymarket.us tab at once. The same card sets Side colors (blue and orange, or green and red) and Deck colors; the deck follows the panel's theme.
 
 ## Update
 
@@ -89,7 +92,7 @@ The Stop sound can't be turned off, and the guardrail sounds never play below 30
 
 ## Privacy
 
-- Everything stays in this browser. Your fills, settings and history live in the extension's own storage and are never uploaded anywhere. The extension only talks to Polymarket, to read prices and your own account, and, while the recorder is on, to Coinbase's public clock (`/time`) every 10 minutes.
+- Everything stays in this browser. Your fills, settings and history live in the extension's own storage and are never uploaded anywhere. The extension only talks to Polymarket, to read prices and your own account; to Coinbase's and Kraken's public market data (order books, trades and one-minute candles, with no account or key); and, while the recorder is on, to Coinbase's public clock (`/time`) every 10 minutes.
 - The key is stored as a non-extractable signing key. The secret text you paste is never saved, and nothing can read it back, including this extension.
 - Read-only: the only signed requests are GETs (account activity, balance). No orders, ever.
 - Settings → **Remove key** deletes the key from the browser.

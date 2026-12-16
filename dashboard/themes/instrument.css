@@ -242,6 +242,10 @@
   :root[data-theme="instrument"] .topbar .feeds { gap: 9px; }
   :root[data-theme="instrument"] .topbar .feed-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
+/* under 1100px the keycaps tighten once more, so a two-line verdict keeps all its words */
+@media (max-width: 1099px) {
+  :root[data-theme="instrument"] .tabs a { padding: 0 8px; letter-spacing: 0.04em; }
+}
 
 /* ---------- page head ---------- */
 :root[data-theme="instrument"] .page { padding-top: 28px; }
@@ -372,13 +376,13 @@
 :root[data-theme="instrument"] .kpi-cap { color: var(--text-3); font-family: var(--font-cond); font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; }
 :root[data-theme="instrument"] .kpi-foot { color: var(--text-3); }
 @media (min-width: 1400px) {
-  /* value left, 7-day strip right, like a channel readout */
-  :root[data-theme="instrument"] .kpi:has(.kpi-strip) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); column-gap: 18px; align-content: start; }
-  :root[data-theme="instrument"] .kpi:has(.kpi-strip) > h2 { grid-column: 1 / -1; }
-  :root[data-theme="instrument"] .kpi:has(.kpi-strip) > .kpi-value,
-  :root[data-theme="instrument"] .kpi:has(.kpi-strip) > .kpi-sub { grid-column: 1; }
-  :root[data-theme="instrument"] .kpi:has(.kpi-strip) > .kpi-strip { grid-column: 2; grid-row: 2 / 4; align-self: end; margin: 0; }
-  :root[data-theme="instrument"] .kpi:has(.kpi-strip) > .kpi-cap { grid-column: 2; text-align: right; margin-top: 6px; }
+  /* value left, 7-day strip right, like a channel readout (captioned 7-day strips only: the Stats strips stay under their text) */
+  :root[data-theme="instrument"] .kpi:has(.kpi-cap) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); column-gap: 18px; align-content: start; }
+  :root[data-theme="instrument"] .kpi:has(.kpi-cap) > h2 { grid-column: 1 / -1; }
+  :root[data-theme="instrument"] .kpi:has(.kpi-cap) > .kpi-value,
+  :root[data-theme="instrument"] .kpi:has(.kpi-cap) > .kpi-sub { grid-column: 1; }
+  :root[data-theme="instrument"] .kpi:has(.kpi-cap) > .kpi-strip { grid-column: 2; grid-row: 2 / 4; align-self: end; margin: 0; }
+  :root[data-theme="instrument"] .kpi:has(.kpi-cap) > .kpi-cap { grid-column: 2; text-align: right; margin-top: 6px; }
 }
 :root[data-theme="instrument"] .rules > div { border-top: 1px solid rgba(255, 255, 255, 0.05); height: 32px; }
 :root[data-theme="instrument"] .rules > div:first-child { border-top: 0; }
@@ -548,7 +552,7 @@
 :root[data-theme="instrument"] .trio.lead > div:last-child .val { font-size: 40px; line-height: 1; }
 :root[data-theme="instrument"] .trio .val.loss { text-shadow: 0 0 14px rgba(255, 107, 127, 0.35); }
 :root[data-theme="instrument"] .trio .val.gain { text-shadow: 0 0 14px rgba(61, 220, 151, 0.3); }
-:root[data-theme="instrument"] .summary .facts-line { color: var(--text-2); }
+:root[data-theme="instrument"] .summary .scope { color: var(--text-2); }
 :root[data-theme="instrument"] .stack {
   height: 18px; border-radius: 5px; background: #10131b;
   box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 255, 255, 0.06);
@@ -596,6 +600,8 @@
 :root[data-theme="instrument"] .tb .bar.hollow > span { opacity: 0.28; }
 :root[data-theme="instrument"] .tb::before { width: 1px; background: rgba(220, 230, 250, 0.35); }
 :root[data-theme="instrument"] .legend .sw-loss { opacity: 1; background: linear-gradient(180deg, #ff8a98, #d63a52); }
+:root[data-theme="instrument"] .legend .sw-gain { opacity: 1; background: linear-gradient(180deg, #5ef0ad, #1fae71); }
+:root[data-theme="instrument"] .legend .sw-feepart { opacity: 1; background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.35) 0 1.5px, transparent 1.5px 4px), linear-gradient(180deg, #ff8a98, #d63a52); }
 :root[data-theme="instrument"] .legend .sw-money { opacity: 1; background: linear-gradient(90deg, #3ddc97 50%, #ff6b7f 50%); }
 :root[data-theme="instrument"] .legend .sw-net { height: 2px; background: #eaf1ff; }
 :root[data-theme="instrument"] .legend .sw-line { height: 2px; background: linear-gradient(90deg, var(--gain) 50%, var(--loss) 50%); }

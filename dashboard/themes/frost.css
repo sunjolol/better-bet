@@ -459,7 +459,21 @@
 :root[data-theme="frost"] .trio .val { font-size: 24px; line-height: 30px; font-weight: 300; }
 :root[data-theme="frost"] .summary .trio .val { font-size: 34px; line-height: 40px; }
 :root[data-theme="frost"] .trio.lead > div:last-child .val { font-size: 38px; line-height: 42px; }
-:root[data-theme="frost"] .summary .facts-line { color: var(--text-2); }
+:root[data-theme="frost"] .summary .scope { color: var(--text-2); }
+:root[data-theme="frost"] .summary .scope b { color: var(--fr-ink); }
+/* the fees figure in neutral ink: it is a cost, not a loss */
+:root[data-theme="frost"] .summary .trio > div:nth-child(2) .val { color: var(--fr-ink); }
+:root[data-theme="frost"] .summary .trio.lead > div:last-child .val { line-height: 38px; }
+/* P&L calendar: bet days raised, empty days and weeks sunk in wells, days still to come outlined */
+:root[data-theme="frost"] .cal-head .mo { color: var(--fr-ink); }
+:root[data-theme="frost"] .cal-head .lgd i { box-shadow: var(--fr-press-xs); }
+:root[data-theme="frost"] .cal-grid .wd { color: var(--fr-label); }
+:root[data-theme="frost"] .cd.bet { box-shadow: var(--fr-raise-xs); }
+:root[data-theme="frost"] .cd.bet:hover { box-shadow: var(--fr-on-shadow); }
+:root[data-theme="frost"] .cd.emp, :root[data-theme="frost"] .wk { background: var(--fr-well); box-shadow: var(--fr-press-xs); }
+:root[data-theme="frost"] .cd.fut { box-shadow: inset 0 0 0 1px rgba(120, 140, 175, 0.22); }
+:root[data-theme="frost"] .cd.sel { box-shadow: 0 0 0 2px var(--heat-sel), var(--fr-raise-xs); }
+:root[data-theme="frost"] .wk.sel { box-shadow: 0 0 0 2px var(--heat-sel), var(--fr-press-xs); }
 :root[data-theme="frost"] .stack {
   height: 26px; padding: 4px; border-radius: 13px; background: var(--fr-track);
   box-shadow: inset 3px 3px 7px rgba(130, 152, 194, 0.5), inset -3px -3px 7px rgba(255, 255, 255, 0.95);
@@ -481,12 +495,19 @@
 :root[data-theme="frost"] .tb .bar.hollow { background: rgba(255, 255, 255, 0.35); border: 1.5px dashed #8a9abb; box-shadow: none; }
 :root[data-theme="frost"] .tb .bar.hollow > span { opacity: 0.45; }
 :root[data-theme="frost"] .tb::before { width: 1.5px; border-radius: 1px; background: rgba(80, 100, 140, 0.45); }
+/* Stats By market: flat bars beside the zero rule */
+:root[data-theme="frost"] .mk .tb .bar { box-shadow: none; }
+/* Stats made-money meter: a sunken track */
+:root[data-theme="frost"] .mm { background: var(--fr-track); box-shadow: var(--fr-press-xs); }
 
 /* legends */
 :root[data-theme="frost"] .legend { gap: 18px; color: var(--text-2); font-size: 12.5px; }
 :root[data-theme="frost"] .legend i { border-radius: 4px; }
 :root[data-theme="frost"] .legend .sw-money { background: linear-gradient(90deg, #19b8a6 50%, #ff6b7d 50%); opacity: 1; }
 :root[data-theme="frost"] .legend .sw-loss { background: linear-gradient(135deg, #ff6b7d, #ff9a8b); opacity: 1; }
+:root[data-theme="frost"] .legend .sw-gain { background: linear-gradient(135deg, #2fbf9b, #5fd6b5); opacity: 1; }
+:root[data-theme="frost"] .legend .sw-feepart { background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.35) 0 1.5px, transparent 1.5px 4px), linear-gradient(135deg, #ff6b7d, #ff9a8b); opacity: 1; }
+:root[data-theme="frost"] .legend.slice-key i { border-radius: 2px; }
 :root[data-theme="frost"] .legend .sw-net { height: 3px; border-radius: 2px; background: var(--fr-ink); }
 :root[data-theme="frost"] .legend .sw-line { width: 18px; height: 3px; border-radius: 2px; background: var(--chart-net); }
 :root[data-theme="frost"] .legend .sw-dash { width: 18px; border-top: 2px dashed #5c6c8e; }

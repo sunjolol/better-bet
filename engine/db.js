@@ -1,5 +1,5 @@
 // IndexedDB `pmh` (spec G6). Shared by the engine, the dashboard and the service worker; pure module (globalThis.indexedDB only).
-const NAME = 'pmh', VERSION = 3;
+const NAME = 'pmh', VERSION = 4;
 const STORES = {
   secrets: { keyPath: 'id' },
   fills: { keyPath: 'id', indexes: ['ts'] },
@@ -12,6 +12,7 @@ const STORES = {
   recgaps: { keyPath: 'from' },
   recclock: { keyPath: 'at' },
   snipes: { keyPath: 'slug' }, // value snipes with their lights (engine/main.js logSnipes)
+  grades: { keyPath: 'slug' }, // Finish score at 5 / 2 minutes left, and the result (engine/main.js gradeFinish)
 };
 
 let dbp = null;
