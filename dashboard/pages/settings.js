@@ -754,7 +754,7 @@ async function exportRec(btn, isNew) {
   const d = P.recData, to = d?.meta?.lastAt ?? 0, from = isNew && d?.meta ? exportedOf(d) ?? 0 : 0;
   const say = (state, text, bad = false) => { btn.dataset.state = state; showMsg(P.recMsg, text, bad, bad ? 'caution' : null); };
   if (d?.firstAt == null || from >= to) return say('done', 'Nothing new to export.');
-  const name = `updown-rec-${utcDay(Math.max(from, d.firstAt))}-${utcDay(to)}.jsonl.gz`;
+  const name = `betterbet-rec-${utcDay(Math.max(from, d.firstAt))}-${utcDay(to)}.jsonl.gz`;
   const picked = globalThis.showSaveFilePicker?.({ suggestedName: name }); // before any await, while the click still counts as user activation
   P.recBtns.forEach((b) => { b.disabled = true; });
   try {

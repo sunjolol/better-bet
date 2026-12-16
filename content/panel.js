@@ -390,7 +390,7 @@
     // one "Live" when nothing is late; otherwise only the late feeds
     function footer(feeds) {
       const item = (cls, icon, txt) => `<span class="fd${cls}">${I(icon)}<span class="num">${esc(txt)}</span></span>`;
-      if (!feeds) return `<div class="ft">${item(' f-wait', 'stale', 'Waiting for helper')}</div>`;
+      if (!feeds) return `<div class="ft">${item(' f-wait', 'stale', 'Waiting for BetterBet')}</div>`;
       const late = FEEDS.filter(([k]) => !['live', 'off', undefined].includes(feeds[k]?.status));
       return `<div class="ft"${tip(TIP.feeds)}>${late.length ? late.map(([k, name]) => {
         const f = feeds[k];
@@ -409,7 +409,7 @@
 
     function full(s) {
       if (!s) return header(null) + skeleton() + footer(null);
-      const v = L ? { tier: 'calm', icon: 'stale', text: 'Reconnecting to helper…', figure: '', count: 1 } : s.verdict;
+      const v = L ? { tier: 'calm', icon: 'stale', text: 'Reconnecting to BetterBet…', figure: '', count: 1 } : s.verdict;
       const holding = !!s.position;
       const dz = zoneCut(s), vr = s.stop ? '' : valueBar(s), now = nowCard(s, dz) + vr, dec = decision(s, dz), dis = discipline(s);
       const body = s.stop ? (holding ? now + stopCard(s, 'hold') : stopCard(s, 'fill') + dis)
@@ -419,7 +419,7 @@
     }
 
     function rail(s) {
-      const v = !s || L ? { tier: 'calm', icon: 'stale', text: s ? 'Reconnecting to helper…' : 'Connecting…' } : s.verdict;
+      const v = !s || L ? { tier: 'calm', icon: 'stale', text: s ? 'Reconnecting to BetterBet…' : 'Connecting…' } : s.verdict;
       const cd = !s || L ? null : s.phase === 'pre' ? s.clock.secsToStart : s.clock.secsLeft;
       const P = s?.position, sb = s?.bars?.find((b) => b.id === 'streak');
       const worst = s ? FEEDS.reduce((w, [k, n]) => ((FEED_RANK[s.feeds[k]?.status] ?? 1) > (FEED_RANK[s.feeds[w[0]]?.status] ?? 1) ? [k, n] : w), FEEDS[0]) : null;

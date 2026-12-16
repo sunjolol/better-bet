@@ -207,7 +207,7 @@ function drawSummary(ctx, list, done) {
   const gross = done.reduce((a, b) => a + b.gross, 0), fees = done.reduce((a, b) => a + b.fees, 0), net = gross - fees, n = done.length;
   const won = done.filter((b) => b.pnl > 0).length;
   const today = fmt.dayKey(ctx.now());
-  const exportJson = () => download(`updown-journal-${today}.json`, JSON.stringify({ exportedAt: new Date().toISOString(), bets: list, fills: ctx.data.fills,
+  const exportJson = () => download(`betterbet-journal-${today}.json`, JSON.stringify({ exportedAt: new Date().toISOString(), bets: list, fills: ctx.data.fills,
     resolutions: ctx.data.resolutions, results: ctx.data.results, events: ctx.data.events, tags: ctx.data.tags, snipes: ctx.data.snipes }, null, 1), 'application/json');
   const scope = [f.days ? f.daysLabel : SCOPE[f.range], f.only?.label].filter(Boolean).join(' · ');
   el.summary.replaceChildren(
@@ -216,7 +216,7 @@ function drawSummary(ctx, list, done) {
       h('span', { class: 'scope num' }, h('b', {}, scope), ` · ${nBets(n)}${n ? ` · ${fmt.pct(won / n)} made money` : ''}`,
         list.length > n && h('span', { class: 'dim' }, ` · ${list.length - n} open`)),
       h('div', { class: 'exports' },
-        button({ label: 'Export CSV', onClick: () => download(`updown-journal-${today}.csv`, toCsv(list), 'text/csv') }),
+        button({ label: 'Export CSV', onClick: () => download(`betterbet-journal-${today}.csv`, toCsv(list), 'text/csv') }),
         button({ label: 'Export JSON', onClick: exportJson }))));
 }
 

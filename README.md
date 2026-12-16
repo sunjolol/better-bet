@@ -9,7 +9,7 @@ A read-only companion for [Polymarket US](https://polymarket.us) crypto Up/Down 
 - **Live panel on the market page.** It shows who is leading and by how much, the time left, and what each side really costs (ask plus fee). While you hold a bet it shows what selling right now would pay after fees.
 - **Guardrails for tilt.** Daily loss limit, fee budget, losing streak, cool-down after a loss, and a session check. They warn you but never block a bet.
 - **Your real P&L after fees.** It rebuilds every bet from your fills, so today, this week and all time show the result before and after fees.
-- **Deck on BTC market pages.** It sits above Polymarket's chart, which moves down below it: the BTC order book on Coinbase and Kraken as a heat map of waiting orders, a Reading gauge that averages four signals into one number, and big trades of $50 or more in the market, with bands that mark $500, $1,000 and $2,500 or more. Fold it to a thin bar to bring their chart back up.
+- **Deck on BTC market pages.** It sits above Polymarket's chart, which moves down below it: the BTC order book on Coinbase and Kraken as a heat map of waiting orders, a Reading gauge that shows the chance each side wins (the market's odds, moved by four signals as much as each has mattered in past windows) and what a share is worth against its price, and big trades of $50 or more in the market, with bands that mark $500, $1,000 and $2,500 or more. Fold it to a thin bar to bring their chart back up.
 - **Reading aids on the panel chart (BTC).** Waves draws an Elliott wave count and its target box. Project draws a cone where BTC stayed 8 times in 10, sized to the chart's recent swings, and lines showing what the most similar past BTC charts did next. Each shows its record over past windows next to luck or BTC's own side; neither is a tested edge. The past-chart lines need `data/past-btc.bin`, a local file of past BTC prices that is not in this repository; without it Project draws the cone alone.
 - **Dashboard in its own tab.** Pages: Today, Journal, Stats, Tilt & habits, Costs, Market lab (historical base rates and a Strategy builder that tests your own rules on past windows) and Settings.
 - **Recorder (off by default).** Settings → Recorder records BTC 5m and 15m order books and trades for research and exports them as `.jsonl.gz`. While on, it keeps a live connection open on your API key whenever the browser is open; read the card before you turn it on.
@@ -44,9 +44,12 @@ On the Welcome page (step 2), or later in **Settings → Limits**:
 
 - **Daily loss limit:** for example $15. The suggestion comes from your own losing days; in Settings, **Use $15** takes it in one click.
 - **Daily fee budget:** for example $8.50.
-- **Stop after losses in a row** (default 4), **Re-entry window**, which is also the cool-down after a loss (default 90 s), and **Reality check every** 60 min.
+- **Stop after losses in a row** (4 when switched on) and **Re-entry window**, which is also the cool-down after a loss (90 s when switched on). Both start switched off; turn them on in Settings.
+- **Reality check every** 60 min.
 
-Every limit has an on/off switch in Settings. Changes and switches apply at once. A limit that is off stays quiet (no banner, Stop card, cool-down or tone) and keeps its value for when you switch it back on.
+Every limit has an on/off switch in Settings. Changes and switches apply at once.
+
+**Settings → Sell target** sets where the panel's sell target starts when you buy: 2× your money after fees unless you pick another multiple, a fixed price, a profit per share, or none. It only watches the price; nothing is ordered. A limit that is off stays quiet (no banner, Stop card, cool-down or tone) and keeps its value for when you switch it back on.
 
 ## Use it
 
@@ -70,8 +73,8 @@ They warn and never block. The order ticket is always yours.
 |---|---|
 | **Daily loss limit** | Amber warning at 80% ("$3.00 left before your limit"). When you hit the limit, a red **Stop** card offers *Done for today* or a *30 min break*. *Continue anyway* unlocks after 10 seconds and asks you for a reason. |
 | **Past your limit** | If you keep going after the Stop, every new bet that day gets a warning. |
-| **Losing streak** | Counts losses in a row within a session. You get a caution two losses before your number and a warning one before. At your number (default 4) a Stop card offers *Skip this window* or a 15 or 30 min break. For the rest of that day the next Stop comes one loss sooner. |
-| **Cool-down** | After a loss the panel counts down your re-entry window (default 90 s) and asks you to let the next window pass. |
+| **Losing streak** | Counts losses in a row within a session. You get a caution two losses before your number and a warning one before. At your number (4 unless you change it; the streak Stop starts switched off) a Stop card offers *Skip this window* or a 15 or 30 min break. For the rest of that day the next Stop comes one loss sooner. |
+| **Cool-down** | After a loss the panel counts down your re-entry window (90 s unless you change it; starts switched off) and asks you to let the next window pass. |
 | **Bigger bet after a loss** | Warns when you bet 1.5× your last stake or more within the cool-down after a loss. |
 | **Fee budget** | A caution once today's fees reach your budget. Fees are usually where the money goes. |
 | **Reality check** | After an hour of trading (and every 30 min after that) it shows the time spent, the number of bets and your net. |
@@ -88,7 +91,7 @@ The Stop sound can't be turned off, and the guardrail sounds never play below 30
 - Polymarket has not said whether all-day connections are OK. Signed requests stop at the first rate-limit reply.
 - The browser stores about 115 MB per 24 hours recorded and keeps 14 days.
 
-**Export new, weekly.** Click **Export new** and save the `updown-rec-….jsonl.gz` file. It holds only public market data, one JSON line per event. Recordings you have not exported are deleted after 14 days. 48 hours before that, the card, the top bar ("Rec: export soon") and one notification warn you.
+**Export new, weekly.** Click **Export new** and save the `betterbet-rec-….jsonl.gz` file. It holds only public market data, one JSON line per event. Recordings you have not exported are deleted after 14 days. 48 hours before that, the card, the top bar ("Rec: export soon") and one notification warn you.
 
 ## Privacy
 

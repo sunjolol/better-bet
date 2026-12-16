@@ -147,7 +147,7 @@ function connect() {
   });
   const acts = h('div', { class: 'wel-acts' }, skip('Skip: public data only', () => go(1)));
   return h('section', { class: 'wel-card' },
-    ...head(0, 'Connect your account (optional)', 'Without a key the panel still runs on public data: the index and 1-minute odds. A key adds your live book, fills, P&L and guardrails. The helper is read-only: it never places, changes or cancels orders.'),
+    ...head(0, 'Connect your account (optional)', 'Without a key the panel still runs on public data: the index and 1-minute odds. A key adds your live book, fills, P&L and guardrails. BetterBet is read-only: it never places, changes or cancels orders.'),
     form, acts);
 }
 
