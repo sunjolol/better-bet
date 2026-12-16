@@ -90,6 +90,10 @@ const variant = {
   // no deck was open at the close: the engine keeps no score, book now, walls or traded for it
   'closed-unseen': () => { const d = synth(300, 300); return { ...d, status: 'closed', finish: null, book: { ...d.book, now: null, walls: [], traded: null, tradedTotal: null, tradedSince: null } }; },
   add: () => fx,
+  // every size band, bought and sold, on both sides: $2,500+, $1,000+, $500+, the $200 bar, and plain rows
+  tiers: () => ({ ...fx, big: [[3120, 'up', 1, 0.61], [2865, 'down', 1, 0.96], [2640, 'down', 0, 0.96], [1418, 'up', 1, 0.62], [1336, 'down', 0, 0.43], [792, 'up', 1, 0.58],
+    [640, 'down', 1, 0.41], [512, 'up', 0, 0.57], [243, 'down', 1, 0.4], [97, 'up', 1, 0.6], [66, 'down', 0, 0.42], [58, 'up', 0, 0.6]]
+    .map(([usd, share, buy, px], i) => ({ t: fx.now - 4 - i * 9, share, buy: !!buy, px, usd, qty: usd / px, fills: 1, mark: usd >= 200 })) }),
 };
 
 async function show(name, host) {

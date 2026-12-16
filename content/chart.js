@@ -10,6 +10,7 @@
   const F = globalThis.fmt;
   const memo = new WeakMap(), hov = new WeakMap(); // hov: svg -> { x, c, w, h } (x in viewBox units, null when away)
   const held = new WeakMap(); // svg -> [yMin, yMax, t1, box held]: the price scale kept between updates (steady)
+  const boxAt = new WeakMap(); // svg -> [count key, time]: where the shown target box began, so it stays put as NOW moves on
 
   // A steady price scale: within one window (same t1) the range grows at once when the line, box or path needs more
   // room, but shrinks only when all of that fits in under half of it, so a moving projection does not rescale the chart
@@ -310,30 +311,38 @@
         edge.push(row(ly + 13, !far, 115));
       }
     }
-    // the next wave's target box, from just past NOW to the close; its outline and label carry the tip. A box off the
+    // the next wave's target box, from just past where NOW was when this count first showed it (drawing only: the count
+    // and its target are the engine's) to the close; its label stays just past NOW; its outline and label carry the tip. A box off the
     // engine's range (plan §10: a box past BTC's 80% reach before the close drops out of it) is clipped at the plot edge; with
     // (almost) none of it in view, or too little for its own label clear of the scale label, its label is pinned to that
-    // edge instead: "Wave 3 target: $259 above" (its near edge from the price to beat, like the scale labels)
+    // edge instead: "Wave 3 target: $259 above" (its near edge from the price to beat, like the scale labels). A box in view
+    // but too thin or narrow for its label inside (often waves 4 and 5) has "Wave 4 target" just above or below it
     if (WV && live && w - 7 - nx > 4) {
       const Yr = (v) => ((yMax - v) / (yMax - yMin)) * h, y1 = Yr(WV.target[1]), y2 = Yr(WV.target[0]), bx = r1(nx + 6);
+      const key = `${t1}|${WV.pivots[0]?.t}|${WV.wave}`;
+      if (boxAt.get(svg)?.[0] !== key) boxAt.set(svg, [key, t0 + (nx / w) * (t1 - t0)]);
+      const rx = Math.min(bx, r1(X(boxAt.get(svg)[1]) + 6));
       const v1 = Math.max(0, y1), v2 = Math.min(h, y2), m = (v1 + v2) / 2, lr = [bx + 3, m - 7, bx + 9 + tw(`WAVE ${WV.wave} TARGET`, 7.7), m + 9];
       const inBox = w - bx > 120 && v2 - v1 >= 16 && !hit(lr, edge), off = (y1 < 0 || y2 > h) && !inBox;
       const tip = esc(WV.tip.target);
       if (v2 > v1 || !off) { // the stroke on a cut side falls just outside the plot
-        under.push(`<g data-tip="${tip}"><rect x="${bx}" y="${r1(Math.max(-2, y1))}" width="${r1(w - 1 - bx)}" height="${r1(Math.max(1, Math.min(h + 2, y2) - Math.max(-2, y1)))}" style="fill:var(--aid-wave);fill-opacity:${PJ ? 0 : 0.1};stroke:var(--aid-wave);stroke-opacity:.6;stroke-dasharray:4 3;pointer-events:stroke"/>`
+        under.push(`<g data-tip="${tip}"><rect x="${rx}" y="${r1(Math.max(-2, y1))}" width="${r1(w - 1 - rx)}" height="${r1(Math.max(1, Math.min(h + 2, y2) - Math.max(-2, y1)))}" style="fill:var(--aid-wave);fill-opacity:${PJ ? 0 : 0.1};stroke:var(--aid-wave);stroke-opacity:.6;stroke-dasharray:4 3;pointer-events:stroke"/>`
           + (inBox ? `<g class="plate"><rect rx="2" style="fill:var(--aid-plate);fill-opacity:${PJ ? 0.85 : 0}"/><text x="${r1(bx + 6)}" y="${r1(m + 3.8)}" style="${AF};font-size:11px;letter-spacing:.1em;fill:var(--aid-wave)">WAVE ${esc(WV.wave)} TARGET</text></g>` : '') + '</g>');
         if (inBox) keep.push(lr);
       }
-      if (off) {
-        const top = y1 + y2 < h, txt = `Wave ${WV.wave} target${ptb == null ? '' : `: ${F.gap(WV.target[top ? 0 : 1] - ptb, ptb)}`}`, lw = tw(txt, 6.4) + 6;
-        // as far right (toward the box) as it fits, in the edge row (the range's padding keeps the line out of it) or the
-        // next row in; off the edge labels and the live dot, and off the line and the price-to-beat label where it can
-        const xs = [w - 3];
+      // as far right (toward the box) as it fits, in one of the rows given (top first); off the edge labels and the live
+      // dot, and off the line and the price-to-beat label where it can
+      const pin = (txt, rows) => {
+        const lw = tw(txt, 6.4) + 6, xs = [w - 3];
         for (let e = w - 19; e - lw >= 2; e -= 16) xs.push(e);
         const soft = [...keep, ...segs.flat().map(([x, y]) => [x - 1, y - 2, x + 1, y + 2]), ...(yl == null ? [] : [[0, yl - 15, 70, yl + 14], [w - 75, yl - 15, w, yl + 14]])];
-        const [, y0, x1] = place(xs.flatMap((e) => (top ? [1, labB + 1] : [h - 16, h - 33]).map((y) => [e - lw, y, e, y + 15])), [...edge, [nx - 6, ny - 6, nx + 6, ny + 6]], soft);
+        const [, y0, x1] = place(xs.flatMap((e) => rows.map((y) => [e - lw, y, e, y + 15])), [...edge, [nx - 6, ny - 6, nx + 6, ny + 6]], soft);
         over.push(`<g data-tip="${tip}"><g class="plate"><rect rx="2" style="fill:var(--aid-plate);fill-opacity:.92"/><text x="${r1(x1 - 3)}" y="${r1(y0 + 11.5)}" text-anchor="end" style="${AF};font-size:11px;letter-spacing:.02em;fill:var(--aid-wave)">${esc(txt)}</text></g></g>`);
-      }
+      };
+      if (off) { // in the edge row (the range's padding keeps the line out of it) or the next row in
+        const top = y1 + y2 < h;
+        pin(`Wave ${WV.wave} target${ptb == null ? '' : `: ${F.gap(WV.target[top ? 0 : 1] - ptb, ptb)}`}`, top ? [1, labB + 1] : [h - 16, h - 33]);
+      } else if (!inBox) pin(`Wave ${WV.wave} target`, [v1 - 16, v2 + 1]);
     }
     const grp = (a) => (dim && a.length ? `<g style="opacity:.4">${a.join('')}</g>` : a.join(''));
 

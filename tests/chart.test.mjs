@@ -88,4 +88,27 @@ assert.deepEqual(draw([{ t: 290, px: PTB + 60, kind: 'high', label: '1' }, { t: 
 }
 // no chart yet (no prices for the window, as after a closed window with no history): an empty plot, no throw
 { const svg = svgOf(600, 300); svg.innerHTML = 'old'; knockout(svg, null, { axis: true, height: 300 }); assert.equal(svg.innerHTML, ''); }
+// the target box keeps the left edge it had when its count first showed it, so the line can be seen entering it; a new
+// count (another wave, anchor or window) starts its box at NOW again. t1 900 on 600 px: NOW after n points at 4n − 4 px
+{
+  const svg = svgOf(600, 300), wv = (wave, t = 0) => ({ pivots: [{ t, px: PTB + 40, kind: 'high', label: null }], wave, target: [PTB - 30, PTB - 20], invalid: { px: PTB + 40, dir: 'above' }, tip: { target: 'T\nx', waves: {} } });
+  const boxX = (n, waves) => {
+    knockout(svg, { t0: 0, t1: 900, step: 6, px: Array(n).fill(PTB), ptb: PTB, yMin: PTB - 150, yMax: PTB + 150, projected: false, markers: [] }, { axis: true, tag: true, height: 300, aids: { waves, project: null }, on: { waves: true, project: false } });
+    return +svg.innerHTML.match(/<rect x="([\d.]+)"[^>]*stroke-dasharray:4 3/)[1];
+  };
+  assert.equal(boxX(10, wv('3')), 42);
+  assert.equal(boxX(50, wv('3')), 42); // NOW moved on 160 px: the box stays
+  assert.equal(boxX(50, wv('4')), 202); // the next wave's box starts at NOW
+  assert.equal(boxX(80, wv('4', 100)), 322); // a re-anchored count too
+}
+// a box too thin for its label inside (waves 4 and 5 often are) is labeled just above or below it, clear of the box; a
+// tall one keeps its label inside. $1 = 1 px: [−30, −20] is 10 px tall, [−60, −20] 40 px
+for (const [lo, inside] of [[30, false], [60, true]]) {
+  const svg = svgOf(600, 300), waves = { pivots: [{ t: 0, px: PTB + 40, kind: 'high', label: null }], wave: '4', target: [PTB - lo, PTB - 20], invalid: { px: PTB + 40, dir: 'above' }, tip: { target: 'T\nx', waves: {} } };
+  knockout(svg, { t0: 0, t1: 900, step: 6, px: Array(10).fill(PTB), ptb: PTB, yMin: PTB - 150, yMax: PTB + 150, projected: false, markers: [] }, { axis: true, tag: true, height: 300, aids: { waves, project: null }, on: { waves: true, project: false } });
+  assert.equal(svg.innerHTML.includes('>WAVE 4 TARGET<'), inside, `${lo}: inside`);
+  const m = svg.innerHTML.match(/<text x="[\d.]+" y="([\d.]+)"[^>]*>Wave 4 target<\/text>/);
+  assert.equal(!!m, !inside, `${lo}: beside`);
+  if (m) { const y0 = +m[1] - 11.5; assert.ok(y0 + 15 <= 170 || y0 >= 180, `label at ${y0} on the box 170–${150 + lo}`); }
+}
 console.log('chart ok');

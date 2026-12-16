@@ -60,7 +60,7 @@
     record: (r) => (r.n >= r.need
       ? `Track record\nWith ${r.at}, in ${r.n} past windows, the reading picked the winner ${pc(r.right)} of the time. The market's favorite won ${pc(r.market)}.`
       : `Track record\nEach window is graded with ${r.at}. The record shows once ${r.need} windows are graded; ${r.n} so far.`),
-    bt: 'Big trades\n$50 or more in this window\'s Up and Down shares, newest first; a bar on the left marks $200 or more. Polymarket\'s trade feed misses 10–32% of trading.',
+    bt: 'Big trades\n$50 or more in this window\'s Up and Down shares, newest first. A bar on the left marks $200 or more; a band marks $500, $1,000 and $2,500 or more, stronger as the trade grows (filled for a buy, outlined for a sell). Polymarket\'s trade feed misses 10–32% of trading.',
   };
 
   // Classic (tokens only) is the base; each theme restyles the same parts after the panel in that theme
@@ -124,7 +124,7 @@
   .rec b { color: var(--text-1); font-weight: 600; }
   /* big trades */
   .bt { display: flex; flex-direction: column; }
-  .r { display: grid; grid-template-columns: 28px 10px minmax(0, 1fr) 26px 46px; align-items: center; column-gap: 6px; height: 22px; padding-left: 4px; margin-left: -4px; font-size: 12.5px; font-variant-numeric: tabular-nums; cursor: help; }
+  .r { display: grid; grid-template-columns: 22px 10px minmax(0, 1fr) 26px 46px; align-items: center; column-gap: 6px; height: 22px; padding: 0 8px 0 4px; margin: 0 -4px; font-size: 12.5px; font-variant-numeric: tabular-nums; cursor: help; }
   .r + .r { margin-top: 2px; }
   .r svg { display: block; }
   .r .a { text-align: right; color: var(--text-3); font: 500 11px/1 var(--dk-cap); white-space: nowrap; }
@@ -134,6 +134,17 @@
   .r .d { text-align: right; color: var(--text-2); font-weight: 500; }
   .r.big { box-shadow: inset 2px 0 0 var(--dk-mk); }
   .r.big .d { color: var(--text-1); font-weight: 700; }
+  /* size bands, $500 / $1,000 / $2,500 or more (TIERS) in the traded side's color: filled for a buy, outlined for a sell */
+  .r[data-s="up"] { --bs: var(--dk-up); } .r[data-s="down"] { --bs: var(--dk-down); }
+  .r.t1 { --bf: 13%; --br: 50%; } .r.t2 { --bf: 24%; --br: 80%; } .r.t3 { --bf: 44%; --br: 100%; }
+  .r.t1, .r.t2, .r.t3 { border-radius: 3px; }
+  .r.tb { background: color-mix(in srgb, var(--bs) var(--bf), transparent); }
+  .r.ts { box-shadow: inset 2px 0 0 var(--dk-mk), inset 0 0 0 1.5px color-mix(in srgb, var(--bs) var(--br), transparent); }
+  .r.t3 .d { font-weight: 800; }
+  /* on a fill the quiet text steps up (on the two stronger ones all of it goes to ink, the band showing the side) to stay
+     readable at 4.5:1 */
+  .r.tb.t1 { --text-3: var(--text-2); }
+  .r.tb.t2, .r.tb.t3 { --text-3: var(--text-1); --text-2: var(--text-1); --up-text: var(--text-1); --down-text: var(--text-1); }
   .up { color: var(--up-text); } .down { color: var(--down-text); }
   .tip { position: absolute; z-index: 10; max-width: 250px; padding: 8px 10px; border-radius: 6px; white-space: pre-line; font-size: 12px; line-height: 17px; color: var(--text-1); background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line-strong), 0 8px 20px rgba(0,0,0,.45); pointer-events: none; }
   .tip::first-line { font-weight: 600; color: var(--text-1); }
@@ -352,19 +363,21 @@
   // ---------------- Big trades ----------------
   // a filled triangle in the side's color is a buy, an outlined grey one a sell; it points the way of the side traded
   const tri = (side, buy) => `<svg width="10" height="10" viewBox="0 0 10 10"><path d="${side === 'up' ? 'M5 1.5 9 8.5H1z' : 'M5 8.5 9 1.5H1z'}" style="${buy ? `fill:var(--${side}-text)` : 'fill:none;stroke:var(--text-2);stroke-width:1.3;stroke-linejoin:round'}"/></svg>`;
-  const ageOf = (a) => { a = Math.max(0, Math.floor(a)); return a < 60 ? `${a}s` : `${Math.floor(a / 60)} min`; };
+  const ageOf = (a) => { a = Math.max(0, Math.floor(a)); return a < 60 ? `${a}s` : `${Math.floor(a / 60)}m`; }; // short, as the user asked (2026-12-16)
   const EMPTY = {
     nokey: 'Big trades need your API key.',
     refused: 'Polymarket refused the trade feed. BetterBet tries again later.',
     off: 'The trade feed is not connected yet.',
     live: 'No trades of $50 or more in this window yet.',
   };
+  const TIERS = [500, 1000, 2500]; // the size bands: about 8%, 2% and 0.3% of $50+ trades (24 recorded windows, 2026-12-12)
   function tradesCell(d, nowSec, closed) {
     const list = (d.big || []).slice(0, 12), feed = d.feeds?.trades || 'off';
     const rows = list.map((b) => {
       const S = b.share === 'up' ? 'Up' : 'Down', c = Math.round(b.px * 100);
       const t = `${b.buy ? 'Bought' : 'Sold'} ${S} · ${dol(b.usd)}\n${F.qty(b.qty)} shares at ${c}¢ at ${F.clockSec(b.t * 1000)}${b.fills > 1 ? `, filled in ${b.fills} parts` : ''}.`;
-      return `<div class="r${b.mark || b.usd >= 200 ? ' big' : ''}"${tip(t)}><span class="a" data-t="${b.t}">${ageOf(nowSec - b.t)}</span>${tri(b.share, b.buy)}<span class="v">${b.buy ? 'Buy' : 'Sell'} <b${b.buy ? ` class="${b.share}"` : ''}>${S}</b></span><span class="p">${c}¢</span><span class="d">${dol(b.usd)}</span></div>`;
+      const k = TIERS.findLastIndex((u) => b.usd >= u) + 1;
+      return `<div class="r${b.mark || b.usd >= 200 ? ' big' : ''}${k ? ` t${k} ${b.buy ? 'tb' : 'ts'}` : ''}" data-s="${b.share}"${tip(t)}><span class="a" data-t="${b.t}">${ageOf(nowSec - b.t)}</span>${tri(b.share, b.buy)}<span class="v">${b.buy ? 'Buy' : 'Sell'} <b${b.buy ? ` class="${b.share}"` : ''}>${S}</b></span><span class="p">${c}¢</span><span class="d">${dol(b.usd)}</span></div>`;
     }).join('') || `<div class="one">${EMPTY[feed] || EMPTY.off}${feed === 'nokey' ? '<br><button class="lnk" type="button" data-open="#settings">Settings → API key</button>' : ''}</div>`;
     // a closed window's ages count back from the close (nowSec stands there): the meta says so, its tip says from when
     const late = d.bigSince > d.start, meta = closed ? 'Before the close' : late ? since(d.bigSince) : '$50 or more';
@@ -530,6 +543,7 @@
   const TICKET = '[role=radiogroup][aria-label="Trade outcome"]'; // the ticket's Up/Down buttons, in the right column
   const PAGE = /^\/event\/(btc|eth)-updown-(5m|15m)-(\d{4})-(\d\d)-(\d\d)-(\d\d)(\d\d)z/;
   const OPEN_H = 416, BAR_H = 48, GAP = 8; // GAP: from the deck's bottom down to Polymarket's chart (their divider brings its own space)
+  const ABOVE = 5; // from the page title down to the deck
   // lib/settings.js deckPaletteOf on raw stored settings ('same' or missing follows the side colors)
   const deckPaletteOf = (s) => (s?.deckPalette === 'default' || s?.deckPalette === 'pm' ? s.deckPalette : s?.palette);
   // the panel's own rule (content/panel.js themeOf, lib/settings.js panelThemeOf): panelTheme, else the dashboard's, else Frost
@@ -599,7 +613,7 @@
         let c = n;
         while (c.parentElement && c.parentElement !== document.body && !c.parentElement.contains(tk)) c = c.parentElement;
         const b = blockOf(c, n, r.top);
-        const top = b.getBoundingClientRect().top + scrollY;
+        const top = b.getBoundingClientRect().top + scrollY + ABOVE;
         return { n, b, c, left: left + scrollX, top, room, z: Math.max(1, navOf(r.left + 8).z - 1) };
       } finally {
         if (push) { push.disabled = false; void document.documentElement.offsetHeight; if (scrollX !== sx || scrollY !== sy) scrollTo(sx, sy); }
