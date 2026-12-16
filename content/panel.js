@@ -26,7 +26,7 @@
     bid: 'Bid\nThe highest price a buyer is waiting at; selling now gets this, minus a fee. A limit buy here pays no fee but fills only if someone sells to you, maybe never.',
     pnl: 'Sell-now result\nWhat you\'d make or lose selling every share right now, after all fees.',
     outcome: 'Held to the close\nYou end with one of these amounts, after fees; "pays" is your cash back, $1 a share. Each % is the market\'s chance of that side winning.',
-    target: 'Sell target\nA price to watch; nothing is ordered. The % is the best-case chance you can sell at this price before the close.',
+    target: 'Sell target\nA price to watch; nothing is ordered. It starts where Settings says (2Ã— your money after fees unless you change it). The % is the best-case chance you can sell there before the close.',
     log: 'Results log\nThis market\'s last 10 windows, newest first: profit, loss, still open or no bet, after fees. The ringed box is this window.',
     feeds: 'Data feeds\nLive means all data is fresh. Otherwise each late feed is listed with its age, or offline: BTC price, share prices or your trades.',
     flag: 'Bet tags\nfast: placed within your re-entry window (Settings) after a loss. revenge: also at least 1.5× the stake of the bet that lost. break: placed during a break.',
@@ -248,13 +248,13 @@
       // pay: cash back at the close if this side wins ($1 a share), shown only on the held side's box
       const oc = (k, odds, amt, pay) => `<div class="pc-o"><span class="pc-ol ${k}">${I(k, 12)}${k.toUpperCase()} WINS${pay == null ? '' : `<span class="pc-pay ms num"><span class="pc-payw">pays </span>${usd(pay)}</span>`}</span><span class="pc-ov"><span class="num${v}">${pct(odds)}</span><span class="num ${mc(amt)}">${F.money(amt)}</span></span></div>`;
       const outs = `<div class="pc-oo"${tip(TIP.outcome)}>${oc(side, wo, P.ifWin, P.qty)}${oc(o, wo == null ? null : 1 - wo, P.ifLose)}</div>`;
-      const ctl = `<span class="tg"><button class="ib" data-act="target" data-arg="-1" aria-label="Lower the sell target one cent">${I('minus', 14)}</button><span class="tgt-v num">${c0(T.px)}</span><button class="ib" data-act="target" data-arg="1" aria-label="Raise the sell target one cent">${I('plus', 14)}</button></span>`;
+      const ctl = `<span class="tg"><button class="ib" data-act="target" data-arg="-1" aria-label="Lower the sell target one cent">${I('minus', 14)}</button><span class="tgt-v num">${T.px == null ? F.DASH : c0(T.px)}</span><button class="ib" data-act="target" data-arg="1" aria-label="Raise the sell target one cent">${I('plus', 14)}</button></span>`;
       // price ÷ target is the most a calibrated price allows (it can jump at the close), so it is shown as a ceiling
-      const res = T.hit ? `<span class="pc-tc gain">At target</span>` : `<span class="pc-tl${v}">up to</span><span class="pc-tc num${v}">${pct(wt)}</span><span class="pc-tl n-hide${v}">to get there</span>`;
+      const res = T.px == null ? '' : T.hit ? `<span class="pc-tc gain">At target</span>` : `<span class="pc-tl${v}">up to</span><span class="pc-tc num${v}">${pct(wt)}</span><span class="pc-tl n-hide${v}">to get there</span>`;
       // never reaching the target before the close means this side lost: it has to pass the target to win
-      const sub = T.hit ? `<div class="pc-ts"><span class="ms">${SIDE[side]} sells for ${c0(T.px)} or more right now</span></div>`
+      const sub = T.px == null ? '<div class="pc-ts"><span class="ms">No default target. Press + to set one.</span></div>' : T.hit ? `<div class="pc-ts"><span class="ms">${SIDE[side]} sells for ${c0(T.px)} or more right now</span></div>`
         : `<div class="pc-ts"><span><span class="num ${mc(T.net)}">${F.money(T.net)}</span><span class="ms"> if it gets there</span></span><span><span class="num ${mc(P.ifLose)}">${F.money(P.ifLose)}</span><span class="ms"> if <span class="n-hide">it never does</span><span class="n-only">not</span></span></span></div>`;
-      return `<div class="card pc s-${side}">${head}${outs}<div class="pc-t"${tip(TIP.target)}><div class="pc-tr"><span class="micro">TARGET</span>${ctl}<span class="sp"></span>${res}</div>${sub}</div></div>`;
+      return `<div class="card pc s-${side}">${head}${outs}<div class="pc-t"${tip(T.note ? `${TIP.target}\n${T.note}` : TIP.target)}><div class="pc-tr"><span class="micro">TARGET</span>${ctl}<span class="sp"></span>${res}</div>${sub}</div></div>`;
     }
 
     // value snipe: a heat bar toward the user's odds line and one check per rule; green when all hold (engine: s.value)

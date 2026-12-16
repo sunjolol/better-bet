@@ -5,7 +5,9 @@ import { pageSlugOf, windowStart } from '../../lib/markets.js';
 import { adoptCss as adoptSettingsCss, keyForm, limitInputs, applyLimits, commit, suggestions, paletteChoice } from './settings.js';
 
 const STEPS = ['Connect', 'Limits', 'Read the panel'];
-const LIMIT_FIELDS = ['lossLimit', 'feeBudget', 'stopAfterLosses', 'revengeSecs']; // revengeSecs: the cool-down aimed at the quick re-entry after a loss
+// The losing-streak Stop and the cool-down start switched off (lib/settings.js), so the welcome asks only for these two;
+// Settings switches the others on.
+const LIMIT_FIELDS = ['lossLimit', 'feeBudget'];
 const CALLOUTS = [
   ['Who leads, and by how much', 'Who is ahead and how solid the lead is: coin-flip, small, solid or big.'],
   ['Time left', `Until this window closes. Times are in your computer's zone (${fmt.ZONE}); polymarket.us labels windows in ET.`],
@@ -161,8 +163,6 @@ function limits() {
   const values = {
     lossLimit: s.limits.lossLimit ?? sug?.lossLimit ?? null,
     feeBudget: s.limits.feeBudget ?? sug?.feeBudget ?? null,
-    stopAfterLosses: s.limits.stopAfterLosses,
-    revengeSecs: s.limits.revengeSecs,
   };
   const lim = limitInputs(LIMIT_FIELDS, values, { sug });
   const save = button({
@@ -177,7 +177,7 @@ function limits() {
   return h('section', { class: 'wel-card' },
     ...head(1, 'Set your limits while you are calm', sug && s.limits.lossLimit === null ? 'Prefilled from your own history. Leave a field empty for no limit.' : 'Pick numbers you would stop at on a bad day. Leave a field empty for no limit.'),
     h('div', { class: 'wel-lims' }, lim.el),
-    h('div', { class: 'wel-note' }, icon('info', { size: 16 }), 'You can change any of these, or switch one off, in Settings at any time.'),
+    h('div', { class: 'wel-note' }, icon('info', { size: 16 }), 'You can change these, switch one off, or switch on a losing-streak Stop and a cool-down after a loss, in Settings at any time.'),
     h('div', { class: 'wel-note' }, icon('stop', { size: 16 }), 'At your limit a Stop card appears. You can still place orders.'),
     h('div', { class: 'wel-acts' }, save, skip('Skip for now', () => go(2))));
 }

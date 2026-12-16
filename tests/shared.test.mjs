@@ -2,7 +2,7 @@
 import './tz-et.mjs'; // before anything loads ui/format.js
 import assert from 'node:assert/strict';
 import { importSecret, signerFor, makeSigner } from '../lib/auth.js';
-import { DEFAULT_SETTINGS, DEFAULT_PANEL, withDefaults, changeLimit, setLimitOn, activeLimits, limitOn, isLooser, panelThemeOf, deckPaletteOf } from '../lib/settings.js';
+import { DEFAULT_SETTINGS, DEFAULT_PANEL, withDefaults, changeLimit, setLimitOn, setTargetRule, activeLimits, limitOn, isLooser, panelThemeOf, deckPaletteOf } from '../lib/settings.js';
 await import('../ui/format.js');
 const { fmt } = globalThis;
 const M = '−';
@@ -153,7 +153,7 @@ assert.deepEqual(fmt.units('+$0.79'), [{ text: '+', unit: false }, { text: '$', 
 
 // settings: defaults, instant limit changes and the on/off switches
 const s0 = withDefaults(undefined);
-assert.deepEqual(s0.limits, DEFAULT_SETTINGS.limits); assert.deepEqual(s0.off, {});
+assert.deepEqual(s0.limits, DEFAULT_SETTINGS.limits); assert.deepEqual(s0.off, { stopAfterLosses: true, revengeSecs: true }); // these two start off
 assert.equal(withDefaults({ limits: { lossLimit: 15 } }).limits.stopAfterLosses, 4);
 assert.ok(isLooser('lossLimit', 15, 20) && isLooser('lossLimit', 15, null) && !isLooser('lossLimit', null, 15));
 assert.ok(isLooser('revengeSecs', 90, 60) && !isLooser('revengeSecs', 90, 120));
@@ -175,17 +175,24 @@ const old = withDefaults({ limits: { stopAfterLosses: 4 }, pending: { stopAfterL
 assert.equal(old.limits.stopAfterLosses, 5); assert.equal(old.pending, undefined);
 // every limit has a switch: off keeps the value, the guardrails see null, switching on restores it
 for (const f of Object.keys(DEFAULT_SETTINGS.limits)) {
-  const base = changeLimit(s0, f, f === 'lossLimit' ? 20 : f === 'feeBudget' ? 5 : s0.limits[f] ?? 1, t).settings;
+  const base = setLimitOn(changeLimit(s0, f, f === 'lossLimit' ? 20 : f === 'feeBudget' ? 5 : s0.limits[f] ?? 1, t).settings, f, true, t).settings;
   const off = setLimitOn(base, f, false, t + 1);
   assert.equal(off.settings.off[f], true); assert.equal(off.settings.limits[f], base.limits[f]); assert.equal(off.event.detail.step, 'off');
   assert.equal(activeLimits(off.settings)[f], null); assert.equal(limitOn(off.settings, f), false);
   assert.equal(setLimitOn(off.settings, f, false).event, null); // already off
   const on = setLimitOn(off.settings, f, true, t + 2);
-  assert.equal(activeLimits(on.settings)[f], base.limits[f]); assert.equal(on.settings.off[f], undefined); assert.equal(on.event.detail.step, 'on');
+  assert.equal(activeLimits(on.settings)[f], base.limits[f]); assert.equal(on.settings.off[f], false); assert.equal(on.event.detail.step, 'on');
 }
+// sell target rule: 2Ã— by default; each mode keeps its number; bad values are refused or fall back
+assert.deepEqual(s0.target, { mode: 'multiple', multiple: 2, price: 50, profit: 10 });
+assert.deepEqual(setTargetRule(setTargetRule(s0, 'mode', 'price'), 'price', 61).target, { mode: 'price', multiple: 2, price: 61, profit: 10 });
+assert.equal(setTargetRule(s0, 'multiple', '2.555').target.multiple, 2.56);
+assert.throws(() => setTargetRule(s0, 'multiple', 1), /from 1.01 to 98/); assert.throws(() => setTargetRule(s0, 'price', 100), /from 1 to 99/); assert.throws(() => setTargetRule(s0, 'mode', 'x'), /Unknown/);
+assert.deepEqual(withDefaults({ target: { mode: 'bogus', price: 500 } }).target, s0.target);
 assert.throws(() => setLimitOn(s0, 'lossLimit', true), /Enter an amount/); // never set: on needs a value
-assert.equal(limitOn(s0, 'lossLimit'), false); assert.equal(limitOn(s0, 'stopAfterLosses'), true);
-assert.deepEqual(withDefaults({ off: { revengeSecs: true, bogus: true, feeBudget: false } }).off, { revengeSecs: true });
+assert.equal(limitOn(s0, 'lossLimit'), false); assert.equal(limitOn(s0, 'stopAfterLosses'), false); assert.equal(limitOn(s0, 'revengeSecs'), false);
+assert.equal(limitOn(withDefaults(JSON.parse(JSON.stringify(setLimitOn(s0, 'stopAfterLosses', true).settings))), 'stopAfterLosses'), true); // switched on stays on after a save and reload
+assert.deepEqual(withDefaults({ off: { revengeSecs: true, bogus: true, feeBudget: false } }).off, { stopAfterLosses: true, revengeSecs: true, feeBudget: false });
 assert.equal(withDefaults({ alerts: { guard_stop: false, window_open: true }, recorder: true }).alerts.guard_stop, true); // the Stop tone cannot be switched off
 assert.equal(withDefaults({ recorder: true }).recorder, undefined);
 // panel theme: follows the dashboard by default, or keeps its own; anything unknown falls back to following

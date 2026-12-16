@@ -43,7 +43,7 @@ const win = (i, x = {}) => trade({ start: S0 + i * 300, entry: 0.5, exit: 0.6, .
 const book = (bid, ask, qty = 100) => ({ bids: bid == null ? [] : [{ px: bid, qty }], offers: ask == null ? [] : [{ px: ask, qty }], at: 0 });
 
 function model({ now, bets = [], key = 'ok', limits = {}, ...over } = {}) {
-  const settings = withDefaults({ limits: { ...LIMITS, ...limits } });
+  const settings = withDefaults({ limits: { ...LIMITS, ...limits }, off: { stopAfterLosses: false, revengeSecs: false } }); // every guardrail on
   return {
     now, clockOffset: 0, settings, rates, key,
     index: { btc: { samples: [], avg: {}, sigma: null, okAt: now, fails: 0 } }, books: {},
@@ -96,7 +96,7 @@ const ids = (fired) => fired.map((f) => `${f.ruleId}/${f.tier}`);
 
   // the holding example: 10 Down at 30¢ with a 15¢ fee; Down bid 41¢ / ask 42¢ (Up bids 58¢, Up offers 59¢)
   const [hb] = buildBets(trade({ start: M0.start, side: 'down', entry: 0.3, fee: 0.15 }).fills, []);
-  const pos = P.positionOf(hb, book(0.58, 0.59), TH, { bookLive: true });
+  const pos = P.positionOf(hb, book(0.58, 0.59), TH, { bookLive: true, targetRule: { mode: 'price', price: 50 } });
   assert.equal(pos.side, 'down'); near(pos.qty, 10); near(pos.avgEntry, 0.3); near(pos.paid, 3.15);
   near(pos.ifWin, 6.85); near(pos.ifLose, -3.15);
   assert.equal(pos.exitBE, 0.34); // X = 33.04¢ rounded up to a whole cent (the spec example's 0.33 rounds down) near(pos.bid, 0.41); near(pos.ask, 0.42); near(pos.winOdds, 0.415);
@@ -124,7 +124,18 @@ const ids = (fired) => fired.map((f) => `${f.ruleId}/${f.tier}`);
   const [z] = buildBets(trade({ start: S0, entry: 0.5 }).fills, []);
   const toneAt = (bid) => P.positionOf(z, book(bid, 0.6), 0, { bookLive: true }).tone;
   assert.equal(toneAt(0.505), 'gain'); assert.equal(toneAt(0.5049), 'zero'); assert.equal(toneAt(0.4951), 'zero'); assert.equal(toneAt(0.495), 'loss');
-  assert.equal(P.defaultTarget(0.3), 0.5); assert.equal(P.defaultTarget(0.4), 0.5); assert.equal(P.defaultTarget(0.62), 0.72); assert.equal(P.defaultTarget(0.9), 0.95);
+  // where the target starts: 10 shares at 27Â¢ with the fee at Î˜ 0.11 (paid $2.92); every goal is met after the sale's fee
+  const st = (rule, px = 0.27, th = 0.11) => { const f = 10 * fee(px, th); return P.startTarget(rule, { paid: 10 * px + f, cash: -10 * px, fees: f, qty: 10 }, th); };
+  const netAt = (x, px = 0.27, th = 0.11) => -10 * px + 10 * (x - fee(x, th)) - 10 * fee(px, th);
+  assert.deepEqual(st({ mode: 'multiple', multiple: 2 }), { px: 0.61, note: null }); assert.ok(netAt(0.61) >= 10 * 0.27 + 10 * fee(0.27, 0.11) && netAt(0.6) < 10 * 0.27 + 10 * fee(0.27, 0.11));
+  assert.equal(st({ mode: 'multiple', multiple: 3 }).px, 0.89);
+  assert.equal(st({ mode: 'profit', profit: 10 }).px, 0.42); assert.ok(netAt(0.42) >= 1 && netAt(0.41) < 1); // +10Â¢ a share after fees
+  assert.deepEqual(st({ mode: 'price', price: 50 }), { px: 0.5, note: null }); assert.equal(st({ mode: 'none' }), null);
+  const far = st({ mode: 'multiple', multiple: 2 }, 0.6); assert.equal(far.px, 0.99); assert.match(far.note, /^2Ã— your money needs more than a share can sell for/); // 2Ã— on 60Â¢ is past $1
+  assert.equal(st(null).px, 0.61); // no rule: the default, 2Ã—
+  const none = P.positionOf(hb, book(0.58, 0.59), TH, { bookLive: true, targetRule: { mode: 'none' } }).target;
+  assert.deepEqual([none.px, none.hit, none.net], [null, false, null]);
+  assert.equal(P.positionOf(hb, book(0.58, 0.59), TH, { bookLive: true, targetPx: 0.45, targetRule: { mode: 'none' } }).target.px, 0.45); // a moved target wins
   console.log('position ok');
 }
 
@@ -538,7 +549,7 @@ const ids = (fired) => fired.map((f) => `${f.ruleId}/${f.tier}`);
   assert.equal(G.barsOf(streakAt(2))[2].tier, 'warning'); assert.equal(G.barsOf(streakAt(1))[2].tier, 'calm');
 
   // every limit has an on/off switch that applies at once: off keeps the value, and nothing it drives fires or shows
-  const offM = (mm, ...fs) => { mm.settings = withDefaults({ ...mm.settings, off: Object.fromEntries(fs.map((f) => [f, true])) }); return mm; };
+  const offM = (mm, ...fs) => { mm.settings = withDefaults({ ...mm.settings, off: { ...mm.settings.off, ...Object.fromEntries(fs.map((f) => [f, true])) } }); return mm; };
   const quiet = (rr, ruleIds) => assert.ok(!rr.events.some((e) => ruleIds.includes(e.ruleId)) && !rr.fired.some((x) => ruleIds.includes(x.ruleId)));
   m = offM(mk([heldLoss(15)]), 'lossLimit'); r = run(m); // daily loss limit off: no Stop, no near warning, no "no limit" nudge
   quiet(r, ['loss_limit', 'loss_limit_near', 'no_limit']); assert.equal(G.stopCardOf(m), null); assert.equal(top(m).id, 'calm');
@@ -546,7 +557,7 @@ const ids = (fired) => fired.map((f) => `${f.ruleId}/${f.tier}`);
   m = mk([heldLoss(15)]); run(m); assert.equal(G.stopCardOf(m).ruleId, 'loss_limit'); // a Stop already showing closes when switched off
   offM(m, 'lossLimit'); assert.equal(G.stopCardOf(m), null); assert.notEqual(top(m).tier, 'stop');
   r = run(m); assert.equal(m.guard.stop, null); assert.equal(r.events.length, 0); // closed without an override
-  m.settings = withDefaults({ ...m.settings, off: {} }); assert.deepEqual(ids(run(m).fired), ['loss_limit/stop']); // on again, still past it: the Stop is back
+  m.settings = withDefaults({ ...m.settings, off: { ...m.settings.off, lossLimit: false } }); assert.deepEqual(ids(run(m).fired), ['loss_limit/stop']); // on again, still past it: the Stop is back
   quiet(run(offM(mk([feeTrade(3)]), 'feeBudget')), ['fee_budget']); // fee budget off
   assert.deepEqual(ids(run(mk([feeTrade(3)])).fired), []); assert.equal(top(mk([feeTrade(3)])).id, 'fee_budget'); // (on: shown, caution has no tone)
   m = offM(streakAt(4), 'stopAfterLosses'); r = run(m); // losses in a row off: no ladder, no Stop
@@ -887,6 +898,7 @@ function fixtureStates() {
   const { start, end, slug } = M0;
   // target_hit: once per slug and target value
   const m = model({ now: (start + 100) * 1000, bets: betsOf([trade({ start, side: 'down', entry: 0.3, fee: 0.15 })]) });
+  m.settings = withDefaults({ ...m.settings, target: { mode: 'price', price: 50 } }); // targets start at 50 cents here
   m.books[slug] = { ...book(0.4, 0.42), at: m.now }; // Down bid 58¢ ≥ the default 50¢ target
   let f = A.detect(m);
   assert.deepEqual(f.map((x) => x.alertId), ['target_hit']); assert.equal(f[0].title, 'BTC 5m · target 50¢'); assert.match(f[0].message, /^Bid 58¢ · sell now \+\$/);
@@ -915,7 +927,7 @@ function fixtureStates() {
   // a hidden panel in its last 90 s also watches the next window, whose pre-open book can sit quiet: the held window's own
   // live book still fires the target, and the next window's quiet book is not "stale while you hold"
   const nx = model({ now: (end - 50) * 1000, bets: betsOf([trade({ start, side: 'down', entry: 0.3, fee: 0.15 })]) });
-  nx.ports[0].visible = false;
+  nx.ports[0].visible = false; nx.settings = withDefaults({ ...nx.settings, target: { mode: 'price', price: 50 } });
   nx.books[slug] = { ...book(0.4, 0.42), at: nx.now };
   nx.books[slugOf('btc', '5m', end)] = { ...book(0.5, 0.51), at: nx.now - 40000 };
   assert.equal(ST.feedsOf(nx).book.status, 'live'); // the next window has not started, so its quiet book is not counted

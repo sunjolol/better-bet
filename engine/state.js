@@ -253,7 +253,7 @@ export function valueFor(model, market, feeds = feedsOf(model, market)) {
 }
 
 // what selling an open bet now would net after fees: the same figure the holding card shows
-const sellNowOf = (model, b, feeds) => positionOf(b, model.books[b.slug], model.theta.value, { bookLive: bookLive(model, feeds), targetPx: model.targets?.[b.slug] })?.sellNow?.net ?? null;
+const sellNowOf = (model, b, feeds) => positionOf(b, model.books[b.slug], model.theta.value, { bookLive: bookLive(model, feeds), targetPx: model.targets?.[b.slug], targetRule: model.settings?.target })?.sellNow?.net ?? null;
 
 function tapeRow(model, b, feeds) {
   const now = model.now, open = openNow(b, now), brk = model.guard?.brkSlugs ?? [];
@@ -324,7 +324,7 @@ export function buildPanelState(model, ctx) {
     markers.push({ t: f.ts / 1000, side, kind: f.action, qty: f.qty, px: f.price, cost: f.qty * f.price, fee: f.fee });
   }
   const position = bet && openNow(bet, now)
-    ? positionOf(bet, model.books[slug], model.theta.value, { bookLive: bookLive(model, feeds), targetPx: model.targets?.[slug] })
+    ? positionOf(bet, model.books[slug], model.theta.value, { bookLive: bookLive(model, feeds), targetPx: model.targets?.[slug], targetRule: model.settings?.target })
     : null;
   const result = phase === 'settled' ? {
     upWon: !!raw.upWon, official: !!raw.official, closeAvg: raw.closeAvg ?? null, ptb: raw.ptb ?? null,

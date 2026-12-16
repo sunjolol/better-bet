@@ -48,7 +48,7 @@ export function detect(model) {
       m.held.add(b.slug);
       const bk = bookOf(model, b.market), bookLive = usable(model, bk);
       if (bk.status === 'down' || (bk.status === 'stale' && worst?.status !== 'down')) worst = bk;
-      const pos = positionOf(b, model.books[b.slug], model.theta.value, { bookLive, targetPx: model.targets?.[b.slug] });
+      const pos = positionOf(b, model.books[b.slug], model.theta.value, { bookLive, targetPx: model.targets?.[b.slug], targetRule: model.settings?.target });
       if (!pos) continue;
       const sell = pos.sellNow ? fmt.money(pos.sellNow.net) : fmt.DASH, tk = `${b.slug}:${pos.target.px}`;
       if (bookLive && pos.target.hit && !m.targets.has(tk)) {

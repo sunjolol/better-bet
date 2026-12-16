@@ -1,9 +1,11 @@
 // Settings (#settings): API key, limits (each with an on/off switch; every change applies at once), alerts with Test, appearance, recorder, data.
 // Also exports keyForm, limitInputs and adoptCss for the onboarding page (welcome.js), and suggestions + useLimit for the
 // one-click "Use $15" on Today and in the top bar.
-import { h, card, icon, button, toggle } from '../ui.js';
+import { h, card, icon, button, toggle, segmented } from '../ui.js';
 import { saveKey, loadSigner, keyInfo, removeKey, signedFetch } from '../../engine/keystore.js';
-import { LIMITS, GUARD_MIN_VOLUME, THEMES, withDefaults, changeLimit, setLimitOn, limitOn, isLooser, setValueRule } from '../../lib/settings.js';
+import { LIMITS, GUARD_MIN_VOLUME, THEMES, withDefaults, changeLimit, setLimitOn, limitOn, isLooser, setValueRule, setTargetRule, TARGET_RULES } from '../../lib/settings.js';
+import { startTarget } from '../../engine/position.js';
+import { fee } from '../../lib/math.js';
 import { suggestLimits, DEFAULT_THETA } from '../../engine/stats.js';
 import { ruleResult } from '../../engine/baserates.js';
 import { get, getAll } from '../../engine/db.js';
@@ -332,7 +334,7 @@ const ALERT_ROWS = [
   ['reality_check', 'Reality check', 'Every so often during a long session'],
   ['guard_stop', 'Stop', 'Daily loss limit or losing streak reached'],
 ];
-const SECTIONS = [['key', 'API key'], ['limits', 'Limits'], ['alerts', 'Alerts'], ['value', 'Value snipe'], ['appearance', 'Appearance'], ['recorder', 'Recorder'], ['data', 'Data']];
+const SECTIONS = [['key', 'API key'], ['limits', 'Limits'], ['alerts', 'Alerts'], ['value', 'Value snipe'], ['target', 'Sell target'], ['appearance', 'Appearance'], ['recorder', 'Recorder'], ['data', 'Data']];
 
 let P = null; // this page's live elements and local state
 
@@ -358,6 +360,8 @@ export function mount(root, ctx) {
   P.audio = h('div', {});
   P.value = h('div', {});
   P.valueMsg = msgEl();
+  P.target = h('div', {});
+  P.targetMsg = msgEl();
   P.pal = h('div', {});
   P.dataInfo = h('div', { class: 'set-p small num' });
   P.recToggle = h('span');
@@ -377,6 +381,7 @@ export function mount(root, ctx) {
     }),
     alerts: card({ title: 'Alerts', span: 8, body: [P.alerts, P.audio] }),
     value: card({ title: 'Value snipe', span: 8, actions: h('span', { class: 'set-p small' }, 'BTC windows · every change applies right away'), body: [P.value, P.valueMsg] }),
+    target: card({ title: 'Sell target', span: 8, actions: h('span', { class: 'set-p small' }, 'Every change applies right away'), body: [P.target, P.targetMsg] }),
     appearance: card({ title: 'Appearance', span: 8, body: [P.pal] }),
     recorder: card({
       title: 'Recorder', span: 8, actions: P.recToggle,
@@ -402,7 +407,7 @@ export function mount(root, ctx) {
   Object.values(cards).forEach((c) => io.observe(c));
 
   root.append(h('div', { class: 'set-wrap' }, ...Object.values(cards)), nav);
-  drawKey(true); drawLimits(); drawAlerts(); drawValue(); drawPalette(); drawRec(); drawData(); syncSave();
+  drawKey(true); drawLimits(); drawAlerts(); drawValue(); drawTarget(); drawPalette(); drawRec(); drawData(); syncSave();
   refreshRec();
   const timer = setInterval(() => (cards.recorder.isConnected ? refreshRec() : clearInterval(timer)), 60e3);
 }
@@ -410,8 +415,8 @@ export function mount(root, ctx) {
 export function update(ctx, what) {
   if (!P) return;
   P.ctx = ctx;
-  if (what === 'state') { drawKey(); drawAudio(); drawRec(); drawValue(); return; }
-  if (what === 'settings') { drawLimits(); drawAlerts(); drawValue(); drawPalette(); drawRec(); return; }
+  if (what === 'state') { drawKey(); drawAudio(); drawRec(); drawValue(); drawTarget(); return; }
+  if (what === 'settings') { drawLimits(); drawAlerts(); drawValue(); drawTarget(); drawPalette(); drawRec(); return; }
   if (what === 'data') { drawData(); drawLimits(); }
 }
 
@@ -603,6 +608,41 @@ function drawValue() {
       nm('Quiet during cool-down and breaks', 'No value alert while a cool-down, break or stop is showing'),
       h('div', {}, toggle({ label: 'Quiet during cool-down and breaks', hideLabel: true, checked: V.quiet, onChange: (on) => { const n = withDefaults(P.ctx.settings); save({ ...n, value: { ...n.value, quiet: on } }, on ? 'Value alerts stay quiet during a cool-down, break or stop.' : 'Value alerts play during cool-downs and breaks too.'); } })),
       h('div')));
+}
+
+// ----- sell target card -----
+// Where a new position's target starts (settings.target): one mode, its own number, and a worked example at the fee the
+// engine measures, so the rule reads as a price.
+const TARGET_MODE_UI = [
+  { value: 'multiple', label: 'Multiple of your money', unit: ['', 'Ã—'], name: 'Multiple', hint: 'What you get back after every fee, as a multiple of what you put in' },
+  { value: 'price', label: 'Fixed price', unit: ['', 'Â¢'], name: 'Price', hint: 'The same price for every position' },
+  { value: 'profit', label: 'Profit a share', unit: ['+', 'Â¢'], name: 'Profit a share', hint: 'What each share makes after every fee' },
+  { value: 'none', label: 'None', name: '', hint: '' },
+];
+function drawTarget() {
+  const s = withDefaults(P.ctx.settings), T = s.target, theta = P.ctx.state?.theta?.value ?? DEFAULT_THETA;
+  if (same(P.target, [T, theta])) return;
+  const save = (field, v, said) => {
+    try { P.ctx.saveSettings(setTargetRule(withDefaults(P.ctx.settings), field, v)).then(() => showMsg(P.targetMsg, said, false, 'check')); return true; } catch (e) { showMsg(P.targetMsg, e.message, true, 'caution'); return false; }
+  };
+  const ui = TARGET_MODE_UI.find((m) => m.value === T.mode);
+  // example: 10 shares bought at 27Â¢ (the user's usual underdog price) with that buy's fee
+  const qty = 10, px = 0.27, f = qty * fee(px, theta), st = startTarget(T, { paid: qty * px + f, cash: -qty * px, fees: f, qty }, theta);
+  const ex = !st ? 'With None, a position has no target until you press + on the panel.'
+    : `Example: 10 shares bought at 27Â¢ cost $${(qty * px + f).toFixed(2)} with the fee. The target starts at ${Math.round(st.px * 100)}Â¢.${st.note ? ` ${st.note}` : ''}`;
+  let field = null;
+  if (ui.unit) {
+    const k = T.mode, r = TARGET_RULES[k], el = h('input', { class: 'set-in num', type: 'number', inputmode: 'decimal', step: r.dp ? 0.1 : 1, min: r.min, max: r.max, value: String(T[k]), 'aria-label': ui.name });
+    el.addEventListener('change', () => el.classList.toggle('err', !save(k, el.value, `Sell target: ${ui.unit[0]}${Number(el.value)}${ui.unit[1]}.`)));
+    field = h('div', { class: 'set-limits', style: 'grid-template-columns:minmax(200px,1fr) 200px;margin-top:var(--sp-4)' },
+      h('div', { class: 'name' }, ui.name, h('small', {}, ui.hint)),
+      h('div', {}, h('div', { class: `set-unit${ui.unit[0] ? ' has-pre' : ''} has-post` }, ui.unit[0] ? h('span', { class: 'pre' }, ui.unit[0]) : null, el, h('span', { class: 'post' }, ui.unit[1]))));
+  }
+  redraw(P.target,
+    h('p', { class: 'set-p' }, 'Where the sell target starts when you buy. Move it any time with the minus and plus buttons on the panel. It only watches the price; nothing is ordered.'),
+    segmented({ label: 'Sell target', value: T.mode, options: TARGET_MODE_UI.map(({ value, label }) => ({ value, label })), onChange: (m) => save('mode', m, `Sell target: ${TARGET_MODE_UI.find((x) => x.value === m).label}.`) }),
+    field,
+    h('p', { class: 'set-p small num', style: 'margin-top:var(--sp-4)' }, ex));
 }
 
 // ----- appearance card -----

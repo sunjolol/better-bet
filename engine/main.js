@@ -500,9 +500,11 @@ function guardMarket(c) {
 
 function moveTarget(slug, step) {
   const bet = model.bets.find((b) => b.slug === slug && b.status === 'open');
-  const cur = model.targets[slug] ?? (bet ? positionOf(bet, model.books[slug], model.theta.value, { bookLive: false })?.target?.px : null);
+  const pos = bet ? positionOf(bet, model.books[slug], model.theta.value, { bookLive: false, targetRule: model.settings.target }) : null;
+  // with no default target ('none'), the first press starts from the price you would sell at now, else from break-even
+  const cur = model.targets[slug] ?? pos?.target?.px ?? (pos ? (pos.bid ?? pos.exitBE ?? 0.5) - step * 0.01 : null);
   if (cur == null) return;
-  model.targets[slug] = Math.min(0.98, Math.max(0.02, Math.round((cur + step * 0.01) * 100) / 100));
+  model.targets[slug] = Math.min(0.99, Math.max(0.01, Math.round((cur + step * 0.01) * 100) / 100)); // prices tick 1Â¢ to 99Â¢
   db.put('meta', { k: 'targets', v: model.targets }).catch(report('targets'));
 }
 
