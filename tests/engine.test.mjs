@@ -618,15 +618,15 @@ const ids = (fired) => fired.map((f) => `${f.ruleId}/${f.tier}`);
   // seconds 40–47 are missing: the points at 40 and 42 s still find second 39 within 5 s, 44 and 46 s do not
   near(ch.px[0], ptb); near(ch.px[20], ptb + 3.9, 1e-6); near(ch.px[21], ptb + 3.9, 1e-6); assert.equal(ch.px[22], null); assert.equal(ch.px[23], null); near(ch.px[24], ptb + 4.8, 1e-6);
   assert.equal(ch.px.filter((x) => x == null).length, 2);
-  // BTC: one range shared with the aids (plan §3.1): px ∪ the Waves box ∪ the Project center ∪ the price to beat, padded 15%
+  // BTC: one range shared with the aids (plan §3.1): px ∪ the Waves box ∪ the Project cone ∪ the price to beat, padded 15%
   // of the span, rounded out to $5 from the price to beat. px is ptb … ptb + 10 here, and the floor is ± ptb·0.00015 ($7.20):
   // top 10, bottom −7.20, pad 2.58 -> −10 … +15
   near(ch.yMin - ptb, -10, 1e-6); near(ch.yMax - ptb, 15, 1e-6);
-  // the box and the center widen it (top 52, bottom −40, pad 13.8 -> −55 … +70); the band and the faint paths never do, and
-  // chartOf gets no toggles, so turning an aid off cannot rescale the chart
-  const aidsAt = (band) => ({ waves: { target: [ptb - 40, ptb - 31] }, project: { center: [ptb + 2, ptb + 52], lo: [ptb - band], hi: [ptb + band], paths: [[ptb + band]] } });
+  // the box and the cone at the close widen it (top 40, bottom −40, pad 12 -> −55 … +55); the past-chart lines never do,
+  // and chartOf gets no toggles, so turning an aid off cannot rescale the chart
+  const aidsAt = (line) => ({ waves: { target: [ptb - 40, ptb - 31] }, project: { center: [ptb + 10, ptb + 10], lo: [ptb + 10, ptb - 20], hi: [ptb + 10, ptb + 40], paths: [[ptb + 10, ptb + line]] } });
   const ca = ST.chartOf(samples, M0, 'live', ptb, start + 100.5, [], false, [], aidsAt(500));
-  near(ca.yMin - ptb, -55, 1e-6); near(ca.yMax - ptb, 70, 1e-6);
+  near(ca.yMin - ptb, -55, 1e-6); near(ca.yMax - ptb, 55, 1e-6);
   assert.deepEqual([ST.chartOf(samples, M0, 'live', ptb, start + 100.5, [], false, [], aidsAt(5)).yMin, ST.chartOf(samples, M0, 'live', ptb, start + 100.5, [], false, [], aidsAt(5)).yMax], [ca.yMin, ca.yMax]);
   // the box counts only while its near edge is within the range BTC reaches 8 times in 10 before the close (plan §10):
   // σ$ $4 and 24 s left reach 1.2816·4·√30 = $28.08 from BTC (the line ends at ptb + 10). A final-minute box $259–$396

@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sigmaFrom, zScore, fee } from '../lib/math.js';
 import { chartOf } from '../engine/state.js';
-import { gridOf, minutePoints, sigUsd, wavesAt, projectAt } from '../engine/aids.js';
+import { gridOf, minutePoints, sigUsd, wavesAt, projectAt, pastLibrary } from '../engine/aids.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '../..');
 const read = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
@@ -21,16 +21,20 @@ const r2 = (v) => Math.round(v * 100) / 100, TH = 0.0695;
 const spot = db.prepare("SELECT ts AS t, px FROM spot WHERE product=? AND src='brti5s' AND ts BETWEEN ? AND ? ORDER BY ts");
 const odds = db.prepare("SELECT ts_ms, bid, ask FROM book WHERE slug=? AND src='hist1m' AND bid IS NOT NULL AND ask IS NOT NULL ORDER BY ts_ms");
 const LEN = { '5m': 300, '15m': 900 };
+// Project's past charts: the whole BTC history as a 5 s grid (each moment only matches moments that finished before it)
+const T = [], X = [];
+for (const { ts, px } of db.prepare("SELECT ts, px FROM spot WHERE product='BRTI-BTC' AND src='brti5s' ORDER BY ts").iterate()) { T.push(ts); X.push(px); }
+const G = new Float32Array((T.at(-1) - T[0]) / 5 + 1).fill(NaN);
+T.forEach((t, i) => { if ((t - T[0]) % 5 === 0) G[(t - T[0]) / 5] = X[i]; });
+const lib = pastLibrary(T[0], G);
 
 // everything the aids and the chart need at `now` (epoch s) in one window
 function moment(w, now, product = 'BRTI-BTC') {
   const samples = spot.all(product, now - 3700, now), last = samples.at(-1);
   const sig = sigUsd(sigmaFrom(minutePoints(samples, now)), last.px, vol, now);
-  const grid = gridOf(samples, w.start - 180, now), half = w.start + LEN[w.horizon] / 2;
-  const step = Math.ceil(LEN[w.horizon] / 150);
+  const grid = gridOf(samples, Math.min(w.start - 180, now - 960), now), step = Math.ceil(LEN[w.horizon] / 150);
   const waves = wavesAt(grid, { start: w.start, end: w.start + LEN[w.horizon], sig, now });
-  // after half-time: the projection the engine froze at half-time (its own σ and grid), as plan §2.3 keeps it
-  const project = now > half ? moment(w, half, product).project : projectAt({ slug: w.slug, start: w.start, end: w.end, step, grid, sig, now, live: now < half ? last : null });
+  const project = projectAt({ start: w.start, end: w.end, step, grid, sig, now, live: last, lib: product === 'BRTI-BTC' ? lib : null });
   const ups = [];
   for (const o of odds.all(w.slug)) ups.push({ t: o.ts_ms / 1000, up: r2((o.bid + o.ask) / 2), bid: o.bid, ask: o.ask });
   return { samples, last, sig, waves, project, ups };
@@ -83,10 +87,15 @@ const wins = db.prepare("SELECT slug, horizon, start, end, ptb FROM windows WHER
 const find = (hz, e, ok) => wins.all(hz).find((w) => { const m = moment(w, w.start + e); return ok(m, w); });
 // like the approved mock: a falling count with wave 5 under way, BTC below the price to beat, at 8:20 left
 const main = find('15m', 400, (m, w) => m.waves?.wave === '5' && m.waves.pivots[1].px < m.waves.pivots[0].px
-  && m.last.px - w.ptb < -30 && m.last.px - w.ptb > -90 && m.project?.close < w.ptb && m.waves.target[1] < m.last.px
+  && m.last.px - w.ptb < -30 && m.last.px - w.ptb > -90 && m.waves.target[1] < m.last.px
   && m.waves.pivots[0].t >= w.start && m.waves.pivots.at(-1).t - m.waves.pivots[0].t >= 240); // the count spread over the chart
 const five = find('5m', 100, (m) => m.waves && m.project);
 const none = find('15m', 400, (m, w) => !m.waves && m.project && w.slug !== main.slug);
+// the cone's width against the trailing hour's: how calm or wild the last 15 minutes were (aids.js projectAt)
+const width = (m, w) => (m.project.hi.at(-1) - m.project.center[0]) / (1.21 * m.sig * Math.sqrt(w.end - m.last.t));
+const reach = (m) => m.project.hi.at(-1) - m.project.center[0]; // $ from BTC to the cone's edge at the close
+const calm = find('15m', 400, (m, w) => m.project?.paths.length === 8 && width(m, w) < 0.85 && reach(m) < 35 && Math.abs(m.last.px - w.ptb) < 40);
+const wild = find('15m', 400, (m, w) => m.project?.paths.length === 8 && width(m, w) > 1.25 && reach(m) > 120 && Math.abs(m.last.px - w.ptb) < 40);
 // real windows by slug, so they stay put as the history grows and the range rule changes
 const bySlug = (slug) => db.prepare("SELECT slug, horizon, start, end, ptb FROM windows WHERE slug=? AND src='hist'").get(slug);
 // a 5m window 24 s before the close with the target box off the chart (plan §10: only its label, pinned to the edge);
@@ -103,6 +112,8 @@ const out = {
   aidsHalf: state('holding', main, main.start + 620, { holding: true }),
   aids5m: state('flat', five, five.start + 100),
   aidsNoCount: state('flat', none, none.start + 400),
+  aidsCalm: state('flat', calm, calm.start + 400),
+  aidsWild: state('flat', wild, wild.start + 400),
   aidsFinal: state('final', main, main.end - 40, { holding: false }),
   aidsFinal5m: state('final', off, off.end - 24),
   aidsEth: state('flat', eth, eth.start + 400, { asset: 'eth' }),
@@ -117,7 +128,7 @@ const out = {
 for (const [k, v] of Object.entries(out)) {
   const a = v.aids;
   console.log(k, v.market.slug, `${Math.floor(v.clock.secsLeft / 60)}:${String(v.clock.secsLeft % 60).padStart(2, '0')} left`, 'gap', v.index.gap,
-    a ? `waves ${a.waves?.wave ?? 'none'} project ${a.project ? (a.project.frozen ? 'frozen' : 'live') : 'none'} close ${a.project?.close}` : 'aids null', `range ${v.chart.yMin}–${v.chart.yMax}`);
+    a ? `waves ${a.waves?.wave ?? 'none'} project ${a.project ? `${a.project.paths.length} lines, cone ±${Math.round(a.project.hi.at(-1) - a.project.center[0])}` : 'none'}` : 'aids null', `range ${v.chart.yMin}–${v.chart.yMax}`);
 }
 fs.writeFileSync(path.join(HERE, 'aid-fixtures.json'), JSON.stringify(out));
 
@@ -130,11 +141,11 @@ for (const s of Object.values(base)) {
   const sig = sigUsd(null, pts.at(-1).px, vol, now), grid = gridOf(pts, m.start - 180, now);
   s.aids = {
     waves: wavesAt(grid, { start: m.start, end: m.end, sig, now }),
-    project: projectAt({ slug: m.slug, start: m.start, end: m.end, step: c.step, grid, sig, now, live: now < half ? pts.at(-1) : null }),
+    project: projectAt({ start: m.start, end: m.end, step: c.step, grid, sig, now, live: pts.at(-1) }),
     record: record(m.horizon),
   };
   ({ yMin: c.yMin, yMax: c.yMax, box: c.box } = chartOf(pts, m, s.phase, c.ptb, now, [], c.projected, [], s.aids, sig));
 }
 fs.writeFileSync(path.join(HERE, 'fixtures.json'), JSON.stringify(base));
 console.log('wrote extension/dev/aid-fixtures.json and the aids in extension/dev/fixtures.json');
-for (const [k, s] of Object.entries(base)) console.log(' ', k, s.aids ? `waves ${s.aids.waves?.wave ?? 'none'} project ${s.aids.project ? (s.aids.project.frozen ? 'frozen' : 'live') : 'none'}` : 'aids null');
+for (const [k, s] of Object.entries(base)) console.log(' ', k, s.aids ? `waves ${s.aids.waves?.wave ?? 'none'} project ${s.aids.project ? 'cone' : 'none'}` : 'aids null');

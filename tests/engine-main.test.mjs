@@ -245,7 +245,7 @@ const signedStop = () => F.db.meta?.get('signedStop');
   assert.deepEqual([d1.book.cols.length, d1.book.add, d2.book.cols, d2.book.add.from], [Math.floor((d1.now - start + 180) / 3) + 1, null, null, d1.book.cols.length - 1], 'full, then incremental');
   assert.ok(d2.px.length > 100 && d2.px.every(([t, p]) => (t - start) % 2 === 0 && p > 44900), 'BTC every 2 s from start − 180 s');
   assert.equal(d2.bigSince, start + 106); // TRADE came up after the window started
-  assert.deepEqual(d2.finish.rows.map((r) => r[0]), ['Gap vs typical move', 'Walls in the way', 'Last 2 min', 'Projected path']);
+  assert.deepEqual(d2.finish.rows.map((r) => r[0]), ['Gap vs typical move', 'Walls in the way', 'Last 2 min', 'Past charts']);
   assert.equal(d2.finish.rows[1][2], 'The order book is not connected.');
   assert.deepEqual(d2.finish.record, { n: 0, right: null, market: null, need: 30, at: '2 minutes left' });
   // sigma (plan §10): the σ$ the Finish score uses, so its "typical move" is sigma·√(seconds left, effective)
@@ -256,7 +256,7 @@ const signedStop = () => F.db.meta?.get('signedStop');
   await panel.say({ t: 'hello', v: 1, visible: true, url });
   await step(e);
   const ps = panel.last();
-  assert.ok(ps.aids.project?.center.length > 1 && ps.aids.project.frozen === false, 'a live projection');
+  assert.ok(ps.aids.project?.center.length > 1 && ps.aids.project.hi.at(-1) > ps.aids.project.center[0], 'a live cone');
   assert.deepEqual(ps.aids.record, { waves: JSON.parse(AID_RECORDS).waves['5m'], project: JSON.parse(AID_RECORDS).project['5m'] });
   const eth = `https://polymarket.us/event/${pageSlugOf('eth', '5m', start)}`, ep = e.port('panel', eth), ed = e.port('deck', eth);
   await ep.say({ t: 'hello', v: 1, visible: true, url: eth });

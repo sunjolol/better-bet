@@ -29,10 +29,7 @@
   const TEXT = 'font-family:var(--font-sans);font-size:var(--fs-tiny);font-variant-numeric:tabular-nums';
   // tips on the Project shapes (Waves tips come with the count, aids.waves.tip)
   const TIP = {
-    path: 'Projected path\nOne simulated path, shaped by the numbered waves. Its record is in the Project key\'s tip.',
-    frozen: 'Projected path\nOne simulated path, locked at half-time. Its record is in the Project key\'s tip.',
-    flat: 'Projected path\nOne simulated path, centered on BTC because there is no wave count.',
-    half: 'Half-time\nProject locks its path here. Its record grades where this locked path ends.',
+    past: 'Past charts like this one\nWhat the 8 most similar past BTC charts did next, scaled to this chart\'s swings. They change once a minute.',
     // aids.waves is null for both reasons and the state does not say which (plan §3.1)
     noCount: 'No wave count\nThere are too few swings yet, or the swings so far break the Elliott wave rules, so there is no target box right now.',
   };
@@ -133,7 +130,7 @@
     // on to it (whether or not Project is on, so a toggle never moves the line), so the dot, NOW and the band meet
     const lp = aids?.project;
     let lastV = px.findLast((v) => v != null);
-    if (lp && !lp.frozen && px.at(-1) != null && lp.t0 > t0 + (px.length - 1) * step && lp.t0 <= t1) {
+    if (lp && px.at(-1) != null && lp.t0 > t0 + (px.length - 1) * step && lp.t0 <= t1) {
       segs.at(-1).push([X(lp.t0), Y(lp.center[0])]);
       lastV = lp.center[0];
     }
@@ -231,32 +228,29 @@
           + `<path d="${d}" style="fill:none;stroke:transparent;stroke-width:8;pointer-events:stroke"/></g>`);
       }
     }
-    // band (8 in 10 simulated paths), 8 of those paths faint, then the highlighted path. Only the edges and the path
-    // carry tips: the band's area stays free for the chart's own hover readout.
-    let pEnd = null, pChip = null; // pChip: the height the close chip takes at the right edge
+    // the cone (where BTC stayed 8 times in 10), then the past-chart lines, each ending in a dot on the side it finished.
+    // Lines may leave the plot (unclamped y; the svg clips them) rather than run along its edge.
+    let pEnd = null, pChip = null; // pEnd: the cone's middle at the close; pChip: the height the count chip takes there
     if (PJ) {
-      const xs = PJ.center.map((_, i) => pX(i)), at = (a) => a.map((v, i) => [xs[i], Y(v)]);
+      const xs = PJ.center.map((_, i) => pX(i)), at = (a) => a.map((v, i) => [xs[i], Y(v)]), Yu = (v) => r1(((yMax - v) / (yMax - yMin)) * h);
       const band = `${M(at(PJ.hi))}L${at(PJ.lo).reverse().map((p) => p.join(' ')).join('L')}Z`;
-      // the band and path lines take no hover (they cross the whole chart and covered it on stray mouse moves); the Project key's tip explains them
+      // the cone and lines take no hover (they cross the whole chart and covered it on stray mouse moves); the key and the chip explain them
       const edge = (a) => `<path d="${M(at(a))}" style="fill:none;stroke:var(--aid-proj);stroke-opacity:.55;stroke-width:1.5;pointer-events:none"/>`;
-      under.push(`<path d="${band}" style="fill:var(--aid-proj);fill-opacity:.15;pointer-events:none"/>`,
-        ...PJ.paths.map((p) => `<path d="${M(at(p))}" style="fill:none;stroke:var(--aid-proj);stroke-opacity:.25;stroke-width:1;stroke-linejoin:round;pointer-events:none"/>`),
-        edge(PJ.hi), edge(PJ.lo));
-      // the highlighted path ends 8px in, so its end dot shows whole
-      const kx = Math.max(0, w - 8 - px0) / Math.max(1, w - px0), c = PJ.center.map((v, i) => [r1(px0 + (xs[i] - px0) * kx), Y(v)]);
-      const pathTip = esc(PJ.frozen ? TIP.frozen : aids.waves ? TIP.path : TIP.flat); // a locked path kept the count of its time
-      pEnd = c.at(-1);
-      under.push(`<g style="pointer-events:none"><path d="${M(c)}" style="fill:none;stroke:var(--aid-plate);stroke-width:4.5;stroke-linejoin:round;stroke-linecap:round"/>`
-        + `<path d="${M(c)}" style="fill:none;stroke:var(--aid-proj);stroke-width:2.25;stroke-linejoin:round;stroke-linecap:round;pointer-events:none"/>`
-        + `<circle cx="${pEnd[0]}" cy="${pEnd[1]}" r="4" style="fill:var(--aid-proj);stroke:var(--aid-plate);stroke-width:1.5"/></g>`);
-      if (ptb != null) { // where the projected path ends, from the price to beat: below the dot, or above it near the
-        // bottom scale label or when the dot is above the line while the line's label is at this end
-        const right = yl != null && !(last && last[0] > w - 90);
-        const above = right && pEnd[1] < yl ? pEnd[1] - 25 >= 16 : pEnd[1] + 8 > h - 36;
-        const y = above ? pEnd[1] - 25 : Math.max(16, pEnd[1] + 8), txt = F.gap(PJ.close - ptb, ptb);
+      under.push(`<path d="${band}" style="fill:var(--aid-proj);fill-opacity:.15;pointer-events:none"/>`, edge(PJ.hi), edge(PJ.lo));
+      // the lines end 8px in, so their end dots show whole and clear of the frame
+      const kx = Math.max(0, w - 8 - px0) / Math.max(1, w - px0), lx = xs.map((x) => r1(px0 + (x - px0) * kx));
+      const side = (v) => (ptb == null ? 'var(--aid-proj)' : v >= ptb ? 'var(--up-text)' : 'var(--down-text)');
+      under.push(`<g style="pointer-events:none">${PJ.paths.map((p) => `<path d="${M(p.map((v, i) => [lx[i], Yu(v)]))}" style="fill:none;stroke:var(--aid-proj);stroke-opacity:.45;stroke-width:1.25;stroke-linejoin:round"/>`).join('')}`
+        + PJ.paths.map((p) => [Yu(p.at(-1)), p.at(-1)]).filter(([y]) => y >= 0 && y <= h)
+          .map(([y, v]) => `<circle cx="${lx.at(-1)}" cy="${y}" r="3.25" style="fill:${side(v)};stroke:var(--aid-plate);stroke-width:1.25"/>`).join('') + '</g>');
+      pEnd = [w - 8, Y(PJ.center.at(-1))];
+      if (ptb != null && PJ.paths.length && t1 - PJ.t0 > 60) { // the count, just outside the cone at the close (above it, else below); none in the final minute
+        const n = PJ.paths.length, up = PJ.paths.filter((p) => p.at(-1) >= ptb).length;
+        const txt = up * 2 > n ? `${up} of ${n} finished Up` : up * 2 < n ? `${n - up} of ${n} finished Down` : `${up} Up, ${n - up} Down`;
+        const top = Y(PJ.hi.at(-1)) - 22, y = top >= 16 ? top : Math.min(h - 36, Y(PJ.lo.at(-1)) + 5);
         pChip = [y, y + 17];
         keep.push([w - 18 - tw(txt, 7), y, w - 8, y + 17]);
-        over.push(`<g data-tip="${pathTip}">${chip(w - 13, y, 'end', txt, 'var(--aid-proj)', 'var(--aid-proj)')}</g>`);
+        over.push(`<g data-tip="${esc(TIP.past)}">${chip(w - 13, y, 'end', txt, 'var(--aid-proj)', 'var(--aid-proj)')}</g>`);
       }
     }
     // numbered disks off each counted turn (above a high, below a low), clear of your bets, the price-to-beat line and
@@ -284,18 +278,10 @@
       }
     }
     if (scale) for (const [v, y] of [[yMax, 0], [yMin, h - 16]]) edge.push([w - 9 - tw(F.gap(v - ptb, ptb), 6), y, w, y + 16]);
-    // the half-time line a locked projection starts from, and NOW (near the right edge its label moves left and down);
+    // NOW (near the right edge its label moves left and down);
     // each label takes the first spot inside the plot clear of the wave disks and what is placed, else its usual one
     const lab = (x, y, t, end, f = 'var(--text-3)') => `<text x="${r1(x)}" y="${y}" text-anchor="${end ? 'end' : 'start'}" style="${AF};font-size:10.5px;letter-spacing:.12em;fill:${f}">${t}</text>`;
     const spot = (cands) => cands.find((r) => r[0] >= 2 && r[2] <= w - 2 && !hit(r, keep, edge)) ?? cands[0];
-    if (PJ?.frozen && px0 < (nx ?? w) - 2) {
-      const r = spot([[13, 1], [26, 1], [13, 0], [26, 0]].map(([y, left]) => (left ? [px0 - 80, y - 10, px0 + 2, y + 3] : [px0 - 2, y - 10, px0 + 80, y + 3])));
-      const left = r[0] < px0 - 2;
-      over.push(`<g data-tip="${esc(TIP.half)}"><path d="M${px0} 0V${h}" style="stroke:var(--aid-proj);stroke-opacity:.55;stroke-dasharray:2 3"/><path d="M${px0} 0V${h}" style="stroke:transparent;stroke-width:8;pointer-events:stroke"/>`
-        + `${lab(left ? px0 - 5 : px0 + 5, r[1] + 10, 'HALF-TIME', left, 'var(--aid-proj)')}</g>`);
-      edge.push(r);
-      keep.push(r); // so the live chip stays off it too
-    }
     let labB = 16; // where the labels along the top end
     if (live && (WV || PJ || on?.waves && aids)) {
       const far = nx > w - 110, row = (y, right, l = 32) => (right ? [nx + 4, y - 10, nx + 4 + l, y + 3] : [nx - 4 - l, y - 10, nx - 4, y + 3]);
@@ -366,8 +352,8 @@
     // the live dot, inside the plot; nudged up or down to stay off what is kept, then moved to the past side of the dot
     if (live && ptb != null) { // the live dot and its chip
       const g = lastV - ptb, k = g >= 0 ? 'up' : 'down', txt = F.gap(g, ptb), cw = tw(txt, 7) + 10;
-      // a live band starts at the dot, so the chip rises clear of it; a locked one is wide here and stays behind the chip
-      const near = PJ && !PJ.frozen ? PJ.hi.map((_, i) => i).filter((i) => Math.abs(pX(i) - nx) <= 50) : [];
+      // the cone starts at the dot, so the chip rises clear of it
+      const near = PJ ? PJ.hi.map((_, i) => i).filter((i) => Math.abs(pX(i) - nx) <= 50) : [];
       if (near.length) keep.push([nx, Math.min(...near.map((i) => Y(PJ.hi[i]))), nx + 50, Math.max(...near.map((i) => Y(PJ.lo[i])))]);
       const base = Math.min(ny - 41, ...near.map((i) => Y(PJ.hi[i]) - 21)), nudge = [0, -8, 8, -16, 16, -24, 24, -32, 32];
       const at = (right, y) => (right ? [nx + 6, y, nx + 6 + cw, y + 17] : [nx - 6 - cw, y, nx - 6, y + 17]);

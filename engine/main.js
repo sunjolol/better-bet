@@ -17,7 +17,7 @@ import { positionOf } from './position.js';
 import { initialGuard, evaluate, applyAction } from './guardrails.js';
 import * as alerts from './alerts.js';
 import { marketFor, watchOf, isView, hasAids, buildPanelState, buildDashState, sidesOf, upChanceOf, valueFor, ptbOf, phaseOf, lockInOf, finishRecord } from './state.js';
-import { gridOf, minutePoints, sigUsd, wavesAt, projectAt, freezeProject, finishScore } from './aids.js';
+import { gridOf, minutePoints, sigUsd, wavesAt, projectAt, pastLibrary, pastCount, finishScore } from './aids.js';
 import { createSpotFeeds } from './spot.js';
 import { createBigTrades, LEAD, ROW, BAND_ROWS } from './book.js';
 import { createCandles } from './candles.js';
@@ -41,7 +41,7 @@ const model = {
   reentrySecs: null, suggestedLoss: null, // your median re-entry after a loss (n ≥ 10); the suggested daily loss limit
   rec: { status: 'off', reason: 'off', since: Date.now() }, // DashState.rec (recorder.status())
   lightUp: null, // value-snipe lights, Up terms (lib/lights.js upSignals)
-  aids: {}, aidRecords: null, // Waves and Project per BTC slug (updateAids); their shipped records (data/aid-records.json)
+  aids: {}, aidRecords: null, past: null, // Waves and Project per BTC slug (updateAids); their shipped records (data/aid-records.json); Project's past BTC (aids.js pastLibrary)
   finishRec: null, // the Finish score's live record per window length (state.js finishRecord over the grades store)
 };
 
@@ -291,17 +291,17 @@ function pollOdds(markets, nowSec) {
 
 // ---------- reading aids and the deck (plan §2–3) ----------
 const r2 = (v) => Math.round(v * 100) / 100;
-const frozen = {}; // slug -> the projection kept at half-time (aids.js freezeProject); memory only: a restart recomputes it
 
-// Waves and Project for a BTC window a panel or deck shows, on each new index price (≤ 1 Hz): Project is anchored at the live
-// dot until half-time, then frozen at half-time (plan §2.3). The deck's Finish score and buildPanelState only read this.
+// Waves and Project for a BTC window a panel or deck shows, on each new index price (≤ 1 Hz): Project's cone starts at the
+// live dot; its past-chart lines need model.past (data/past-btc.bin), else it is the cone alone. The deck's Finish score
+// and buildPanelState only read this.
 function updateAids(m, nowSec) {
   const ix = model.index.btc, s = ix?.samples ?? [], last = s.at(-1), c = model.aids[m.slug];
   if (!last || nowSec < m.start || c?.done || (c?.t === last.t && c.px === last.px && c.sigma === ix.sigma)) return;
-  const now = Math.min(Math.floor(nowSec), m.end), grid = gridOf(s, m.start - LEAD, now);
+  // from 16 min back at least: Project's last-15-min swing and the half-window its lines are matched on
+  const now = Math.min(Math.floor(nowSec), m.end), grid = gridOf(s, Math.min(m.start - LEAD, now - 960), now);
   const sig = sigUsd(ix.sigma, last.px, model.rates?.volByHour, nowSec), step = Math.ceil((m.end - m.start) / 150); // chartOf's step
-  const project = projectAt({ slug: m.slug, start: m.start, end: m.end, step, grid, sig, now, live: last.t < m.end ? last : null, frozen: frozen[m.slug] });
-  if (project?.frozen && !frozen[m.slug]) frozen[m.slug] = freezeProject(project, ptbOf(ix, m, 'live', nowSec).ptb);
+  const project = projectAt({ start: m.start, end: m.end, step, grid, sig, now, live: last.t < m.end ? last : null, lib: model.past });
   model.aids[m.slug] = { t: last.t, px: last.px, sigma: ix.sigma, done: nowSec >= m.end, waves: wavesAt(grid, { start: m.start, end: m.end, sig, now }), project };
 }
 
@@ -373,14 +373,15 @@ function finishOf(m, ptb, walls, nowSec) {
   // $ of walls still waiting strictly between BTC and the price to beat, on the side that holds BTC where it is
   const side = last.px < ptb ? 'ask' : 'bid', lo = Math.min(last.px, ptb), hi = Math.max(last.px, ptb);
   const B = st.coinbase === 'live' || st.kraken === 'live' ? walls.filter((w) => w.side === side && w.b >= sec && w.p > lo && w.p < hi).reduce((t, w) => t + w.usd, 0) : null;
-  const projClose = model.aids[m.slug]?.project?.close ?? null;
+  const past = pastCount(model.aids[m.slug]?.project, ptb);
   const f = finishScore({ btc: last.px, ptb, sig: sigUsd(ix.sigma, last.px, model.rates?.volByHour, nowSec), tau: Math.ceil(m.end - nowSec),
-    lockedAvg: lock?.n ? ptb + lock.lockedGap : null, walls: B, btc120, projClose });
+    lockedAvg: lock?.n ? ptb + lock.lockedGap : null, walls: B, btc120, past });
   if (!f) return null;
   const up = upChanceOf(sidesOf(model, m, 'pre')?.up); // the chance the panel's side boxes show
   // a wall shows after 5 columns (15 s): a book live for less cannot see one yet, so its walls reading is not live
   const wallsLive = B != null && spotLiveAt != null && Date.now() - spotLiveAt >= 15e3;
-  gradeFinish(m, f, up, nowSec, wallsLive && btc120 != null && projClose != null && nowSec - last.t <= 5);
+  // without the past-price file (the public copy) the past-charts reading is always level, and grades go on without it
+  gradeFinish(m, f, up, nowSec, wallsLive && btc120 != null && (past != null || !model.past) && nowSec - last.t <= 5);
   return {
     side: f.side, score: f.score, market: up == null ? null : f.side === 'up' ? up : r2(1 - up), rows: f.rows,
     record: { ...(model.finishRec?.[m.horizon] ?? { n: 0, right: null, market: null }), need: 30, at: m.horizon === '15m' ? '5 minutes left' : '2 minutes left' },
@@ -728,7 +729,7 @@ function runRules() {
 // drop per-slug and per-second memory for windows nobody watches any more
 function prune(watched, nowSec) {
   const old = (slug) => !watched.has(slug) && (parseMarket(slug)?.end ?? 0) < nowSec - 3600;
-  for (const map of [model.books, model.odds, model.lockSamples, model.upHist, oddsAt, settleTries, model.aids, frozen, deckBase, atClose]) for (const k of Object.keys(map)) if (old(k)) delete map[k];
+  for (const map of [model.books, model.odds, model.lockSamples, model.upHist, oddsAt, settleTries, model.aids, deckBase, atClose]) for (const k of Object.keys(map)) if (old(k)) delete map[k];
   for (const s of Object.keys(exactTries)) if (+s < nowSec - 7200) delete exactTries[s];
   for (const ix of Object.values(model.index)) for (const s of Object.keys(ix.avg)) if (+s < nowSec - DAY_S) delete ix.avg[s];
   if (every('pruneResults', 3600e3)) pruneResults().catch(report('prune'));
@@ -757,7 +758,7 @@ async function loadSettings() {
 }
 
 async function boot() {
-  const [settings, rates, fills, resolutions, results, guardRow, targetsRow, s, signedStop, recMeta, recWarned, snipeRows, fillsV, gradeRows, aidRecords] = await Promise.all([
+  const [settings, rates, fills, resolutions, results, guardRow, targetsRow, s, signedStop, recMeta, recWarned, snipeRows, fillsV, gradeRows, aidRecords, pastBin] = await Promise.all([
     loadSettings(),
     fetch(new URL('../data/base-rates.json', import.meta.url)).then((r) => r.json()),
     db.getAll('fills'), db.getAll('resolutions'), db.getAll('results'), db.get('meta', 'guard'), db.get('meta', 'targets'), loadSigner(engineNow),
@@ -765,6 +766,8 @@ async function boot() {
     db.getAll('grades'),
     // the aids' records are shown, never needed: without the file the record lines read as missing
     fetch(chrome.runtime.getURL('data/aid-records.json')).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    // Project's past BTC prices (research/past_btc.mjs): a local file, absent from the public copy, which then draws no lines
+    fetch(chrome.runtime.getURL('data/past-btc.bin')).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null),
   ]);
   recorder.boot(recMeta?.v ?? null); // the engine gap from the last flush to now
   recWarnedAt = recWarned?.v ?? null;
@@ -775,6 +778,7 @@ async function boot() {
     .map(({ slug, upWon, closeAvg, ptb, official }) => [slug, { upWon, closeAvg, ptb, official }]));
   model.guard = guardRow?.v ?? initialGuard(fmt.dayKey(Date.now()));
   model.aidRecords = aidRecords;
+  model.past = pastBin ? pastLibrary(new Float64Array(pastBin, 0, 1)[0], new Float32Array(pastBin, 8)) : null;
   for (const g of gradeRows) grades.set(g.slug, g);
   model.finishRec = finishRecord(gradeRows);
   for (const g of gradeRows) completeGrade(g.slug, model.results[g.slug]?.upWon); // a result that came in while the engine was down

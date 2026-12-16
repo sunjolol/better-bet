@@ -1,5 +1,6 @@
 // node extension/tests/chart.test.mjs  (Node 22+). content/chart.js: steady(), the panel chart's price scale between
-// updates, and knockout()'s wave disks around the price-to-beat line, drawn on a stand-in SVG element.
+// updates, knockout()'s wave disks around the price-to-beat line and Project's cone and past-chart lines, drawn on a
+// stand-in SVG element.
 import './tz-et.mjs';
 import assert from 'node:assert/strict';
 await import('../ui/format.js');
@@ -110,5 +111,17 @@ for (const [lo, inside] of [[30, false], [60, true]]) {
   const m = svg.innerHTML.match(/<text x="[\d.]+" y="([\d.]+)"[^>]*>Wave 4 target<\/text>/);
   assert.equal(!!m, !inside, `${lo}: beside`);
   if (m) { const y0 = +m[1] - 11.5; assert.ok(y0 + 15 <= 170 || y0 >= 180, `label at ${y0} on the box 170–${150 + lo}`); }
+}
+// Project: the cone, one line per past chart with a dot in its side's color where it ends (none off the plot), and the
+// count chip at the close; no chip in the final minute. $1 = 1 px, BTC at the price to beat at t 300 (point 50)
+for (const [t0, chipShown] of [[300, true], [850, false]]) {
+  const svg = svgOf(600, 300), n = Math.ceil((900 - t0) / 6) + 1, lin = (to) => Array.from({ length: n }, (_, i) => PTB + (to * i) / (n - 1));
+  const project = { t0, step: 6, center: lin(0), lo: lin(-40), hi: lin(40), paths: [lin(30), lin(5), lin(-20), lin(400)] };
+  knockout(svg, { t0: 0, t1: 900, step: 6, px: Array(Math.floor(t0 / 6) + 1).fill(PTB), ptb: PTB, yMin: PTB - 150, yMax: PTB + 150, projected: false, markers: [] },
+    { axis: true, tag: true, height: 300, aids: { waves: null, project }, on: { waves: false, project: true } });
+  const h = svg.innerHTML, dots = [...h.matchAll(/r="3.25" style="fill:var\(--(up|down)-text\)/g)].map((m) => m[1]);
+  assert.deepEqual(dots, ['up', 'up', 'down'], 'the line that leaves the plot has no dot');
+  assert.equal(h.includes('>3 of 4 finished Up<'), chipShown, `chip at ${t0}`);
+  assert.ok(!h.includes('HALF-TIME'));
 }
 console.log('chart ok');

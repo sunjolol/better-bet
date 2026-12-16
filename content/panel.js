@@ -121,7 +121,7 @@
       const R = s.aids.record ?? {}, pc = (v) => `${Math.round(v * 100)}%`, w = R.waves, p = R.project;
       const T = {
         waves: `Waves\nNumbers this window's swings and draws the box Elliott rules give for the next one. ${w ? `In past windows it hit its target ${pc(w.hit)} of the time; a random target hit ${pc(w.luck)}.` : 'Its past record is not available.'}`,
-        project: `Project\nOne simulated path to the close, inside a band holding 8 in 10 simulated paths, locked at half-time. ${p ? `In past windows its pick won ${pc(p.right)} of the time; the market's favorite won ${pc(p.market)}.` : 'Its past record is not available.'}`,
+        project: `Project\nThe cone shows where BTC stayed 8 times in 10, sized to this chart's swings. ${p ? `The past charts' majority picked the winner ${pc(p.right)} of the time. BTC's side at half-time won ${pc(p.side)}.` : 'Its past record is not available.'}`,
       };
       const key = (k, c, name) => `<button class="ak ${c}" data-act="aid" data-arg="${k}" aria-pressed="${!!ui.aids[k]}" aria-label="${name}"${tip(T[k])}>${I(k, 14)}<span class="ak-l">${name}</span><i></i></button>`;
       return `${key('waves', 'w', 'Waves')}${key('project', 'p', 'Project')}<span class="hd-sep"></span>`;

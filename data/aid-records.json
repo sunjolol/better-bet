@@ -10,11 +10,9 @@
   "box": "specs.md §1.3, at least $4 tall",
   "hit": "a 5 s point after the checkpoint, up to the close, inside the box",
   "luck": "mean of the box and its mirror about the checkpoint price",
-  "spine": "box midpoints 5 → A → B → C, each lasting the mean confirmed leg, cosine easing between them, squeezed by tanh into ±1.2816·σ$·√Δt from the anchor",
-  "pick": "projected close (mean of the last 60 s of the highlighted path) ≥ price to beat",
-  "band": 1.2816,
-  "paths": 40,
-  "market": "Up mid ≥ 0.5 at the 1-minute odds sample at or before half-time",
+  "cone": "±1.21 (15m) or ±1.11 (5m) ·σ$·√Δt from BTC at half-time, σ$ = √((hour σ$² + last-15-min σ$²) / 2); inside = share of the 5 s points to the close inside it",
+  "pastCharts": "8 library minutes (one per 15 min episode, all finished before half-time) nearest on the half-window before it, 15 points, in σ$·√(L/2); majority = 5+ of 8 end at or above the price to beat (4–4 is no pick)",
+  "side": "BTC's side of the price to beat at half-time, in the windows the majority picked",
   "fiveMinute": "only the 5m window closing with each 15m window is in the history"
  },
  "waves": {
@@ -35,17 +33,21 @@
  },
  "project": {
   "15m": {
-   "n": 5637,
-   "right": 0.7419,
-   "market": 0.7458,
+   "n": 5751,
+   "inside": 0.8055,
+   "picks": 5193,
+   "right": 0.7643,
+   "side": 0.7703,
    "from": "2026-10-13",
    "to": "2026-12-12"
   },
   "5m": {
-   "n": 4798,
-   "right": 0.7787,
-   "market": 0.7614,
-   "from": "2026-10-22",
+   "n": 5754,
+   "inside": 0.8072,
+   "picks": 5161,
+   "right": 0.7929,
+   "side": 0.8095,
+   "from": "2026-10-13",
    "to": "2026-12-12"
   }
  }

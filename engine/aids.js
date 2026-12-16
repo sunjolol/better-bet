@@ -1,9 +1,9 @@
 // Reading aids for BTC windows: Waves, Project and the Finish score, plus the grading the shipped records come from
 // (docs/v2-build-plan.md §2.1–2.4). Pure: the offscreen engine and research/aid_records.mjs import the same code, so the
 // record shown is the record of this algorithm. Nothing here predicts: no aid has a tested edge, each ships its record.
-import { Phi, effSeconds, zScore } from '../lib/math.js';
+import { Phi, effSeconds, zScore, sigmaFrom } from '../lib/math.js';
 
-const GRID = 5, LEAD = 180, COUNT_FROM = 60, Z80 = 1.2816, PATHS = 40, KEEP = 8, AR = 0.985, AR_AMP = 0.55;
+const GRID = 5, LEAD = 180, COUNT_FROM = 60;
 const NAMES = [null, '1', '2', '3', '4', '5', 'A', 'B', 'C']; // NAMES[i]: the wave that ends at pivot i
 const r2 = (v) => Math.round(v * 100) / 100, r1 = (v) => Math.round(v * 10) / 10;
 const clamp1 = (v) => Math.max(-1, Math.min(1, v));
@@ -181,93 +181,80 @@ export function wavesAt(grid, { start, end, sig, now }) {
 
 // ---------- project ----------
 
-// Seeded draws: the same (slug, stream, absolute second) always gives the same normal whatever the anchor, so
-// re-anchoring a projection shifts its paths and never re-rolls them (gaps.md Q9). FNV-1a key, murmur3 mixing.
-const seedOf = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
-const mix = (h) => { h = Math.imul(h ^ (h >>> 16), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35); return (h ^ (h >>> 16)) >>> 0; };
-const gauss = (seed, k, u) => {
-  const a = mix(mix(seed + Math.imul(k + 1, 0x9e3779b9)) ^ u), b = mix(a + 0x6a09e667);
-  return Math.sqrt(-2 * Math.log((a + 0.5) / 4294967296)) * Math.cos((2 * Math.PI * (b + 0.5)) / 4294967296);
-};
+// Project (plan §10, Project cone): a cone sized to this chart's own swings, and what the past charts most like this one did next.
+// Tested on 5,597 past 15m windows (research/x_project.mjs): no line drawn from a chart's shape called the direction
+// better than a coin flip, so the cone is centered on BTC now; its width is the part this chart's recent swings get right.
+// CONE, by window length: the multiple of σ$·√Δt (σ$ blended from the last 15 minutes and the trailing hour) holding 80%
+// of the 5 s points of second halves in the first half of Oct 13 – Dec 12 (the second half: 1.17 in 15m, 1.07 in 5m).
+const CONE = { 900: 1.21, 300: 1.11 }, SPAN = 15, LINES = 8, AHEAD = 196, APART = 180; // AHEAD: 5 s points kept after a library moment (16 min + slack)
 
-// Brownian noise of stream k, 0 at `at`, one value per whole second to `end` ($; sig = σ$ per √s).
-export function walk(slug, k, at, end, sig) {
-  const seed = seedOf(slug), w = new Float64Array(end - at + 1);
-  for (let u = at + 1; u <= end; u++) w[u - at] = w[u - at - 1] + sig * gauss(seed, k, u);
-  return w;
+// The past BTC moments Project matches against, built once: G, the 5 s grid (G[i] at T0 + 5i, NaN where missing), and
+// each minute's point whose 15 minutes before and AHEAD points after are complete, with its trailing-hour σ$ (sg).
+export function pastLibrary(T0, G) {
+  const at = [], sg = [];
+  next: for (let i = 720; i + AHEAD < G.length; i += 12) {
+    for (let k = i - 180; k <= i + AHEAD; k++) if (!(G[k] === G[k])) continue next;
+    const s = sigmaFrom(Array.from({ length: 61 }, (_, k) => G[i - 720 + 12 * k] || null));
+    if (s) { at.push(i); sg.push(s * G[i]); }
+  }
+  return { T0, G, at: Int32Array.from(at), sg: Float64Array.from(sg) };
 }
 
-// Spine (specs.md §2.2), per whole second at…end: from the anchor to the midpoint of the current wave's box, then the
-// next guideline boxes in turn (each midpoint taken as the next pivot), each wave lasting the mean confirmed leg D̄;
-// flat after the last box, and flat at x0 without a count. Cosine easing between knots (plan §10): the slope is 0 at
-// every knot, so the spine, band and paths bend there instead of kinking.
-function spineOf(w, at, x0, end) {
-  const knots = [[at, x0]];
-  if (w) {
-    const P = w.pivots.map((p) => p.px), d = Math.sign(P[1] - P[0]), legs = w.pivots.slice(1).map((p) => p.secs);
-    const D = Math.min(end - at, Math.max(20, legs.reduce((s, v) => s + v, 0) / legs.length));
-    for (let t = at + Math.max(10, D - (at - w.pivots.at(-1).t)), box; knots.at(-1)[0] < end && (box = targetBox(P, d)); t += D) {
-      const mid = (box.target[0] + box.target[1]) / 2;
-      knots.push([t, mid]); P.push(mid);
-    }
+// The LINES library moments most like q (BTC over the half-window before M, SPAN points sp seconds apart, relative to
+// BTC at M, in units of σ$·√(L/2)), one per episode (APART grid points between them), all finished before M.
+export function matches(lib, q, M, sp, L) {
+  const { T0, G, at, sg } = lib, d = sp / 5, norm = Math.sqrt(L / 2), top = [];
+  for (let c = 0; c < at.length && T0 + 5 * (at[c] + AHEAD) <= M; c++) {
+    const i = at[c], worst = top.length < 64 ? Infinity : top[63][0];
+    let e = 0;
+    for (let j = 1; j <= SPAN && e < worst; j++) { const v = (G[i - j * d] - G[i]) / (sg[c] * norm) - q[j - 1]; e += v * v; }
+    if (e >= worst) continue;
+    top.splice(top.findIndex((x) => x[0] > e) >>> 0, 0, [e, c]); // >>> 0: -1 (none larger) becomes the end
+    if (top.length > 64) top.pop();
   }
-  const out = new Float64Array(end - at + 1);
-  for (let u = at, k = 0; u <= end; u++) {
-    while (k + 1 < knots.length && knots[k + 1][0] <= u) k++;
-    const [ta, va] = knots[k], nx = knots[k + 1];
-    out[u - at] = nx ? va + ((nx[1] - va) * (1 - Math.cos((Math.PI * (u - ta)) / (nx[0] - ta)))) / 2 : va;
-  }
+  const out = [];
+  for (const [, c] of top) if (out.length < LINES && out.every((o) => Math.abs(at[o] - at[c]) >= APART)) out.push(c);
   return out;
 }
 
-// aids.project (plan §2.3). Before half-time it is anchored at the newest grid point (or `live`, the live dot); from
-// half-time on it is the one anchored at half-time, which is what the record grades: pass the kept freezeProject()
-// back as `frozen` so it never changes. Point i is at t0 + i·step, the last one at `end` (at most 150 points).
-export function projectAt({ slug, start, end, step, grid, sig, now, live = null, frozen = null }) {
-  const half = start + (end - start) / 2, done = now >= half;
-  if (done && frozen) { const { t0, center, lo, hi, paths, close, at } = frozen; return { t0, step: frozen.step, center, lo, hi, paths, close, frozen: true, at }; }
-  const g = grid.filter((p) => p.t <= (done ? half : now)), a = !done && live ? live : g.at(-1);
+// aids.project: the cone and the past-chart lines from the anchor (`live`, the live dot, else the newest grid point) to
+// `end`. Point k is at t0 + k·step, the last one at `end` (at most 150 points). grid: gridOf points covering at least the
+// 15 minutes before `now`; sig: σ$ over the trailing hour; lib: pastLibrary() or null (no lines). The lines are matched at
+// the newest whole minute of the grid (≡ 4 mod 60, the library's spacing) and carried on from there to the anchor, so
+// they change once a minute, not on every price.
+export function projectAt({ start, end, step, grid, sig, now, live = null, lib = null }) {
+  const L = end - start, g = grid.filter((p) => p.t <= now), a = live ?? g.at(-1);
   if (!a || !(sig > 0) || a.t >= end) return null;
-  const at = a.t, N = end - at, sp = spineOf(wavesAt(g, { start, end, sig, now: at }), at, a.px, end);
-  // the wave guideline is held inside the range 8 in 10 random walks from the anchor reach (Z80·σ$·√Δt) by a smooth tanh
-  // squeeze, so it never kinks: unchecked, chained Elliott boxes left that range in half of past 15m windows (P90 $215
-  // away, max $2,032) and drew sharp plunges and spikes the moment BTC moved before half-time
-  for (let i = 1; i <= N; i++) { const E = Z80 * sig * Math.sqrt(i); sp[i] = a.px + E * Math.tanh((sp[i] - a.px) / E); }
-  // highlighted path: AR noise run from a fixed origin before the window (the same draws whatever the anchor), pinned
-  // to the spine at both ends
-  const seed = seedOf(slug), ar = new Float64Array(N + 1);
-  for (let u = Math.min(at, start - 600), v = 0; u <= end; u++) { v = AR * v + AR_AMP * sig * gauss(seed, PATHS, u); if (u >= at) ar[u - at] = v; }
-  const path = sp.map((s, i) => s + ar[i] - (ar[0] * (N - i)) / N - (ar[N] * i) / N);
-  const tail = path.subarray(Math.max(0, N - 60));
-  const W = Array.from({ length: PATHS }, (_, k) => walk(slug, k, at, end, sig));
-  const order = W.map((_, k) => k).sort((x, y) => W[x][N] - W[y][N]);
-  const keep = Array.from({ length: KEEP }, (_, j) => W[order[Math.round((0.1 + (0.8 * j) / 7) * (PATHS - 1))]]);
-  const n = Math.min(150, Math.ceil(N / step) + 1), idx = Array.from({ length: n }, (_, i) => (i === n - 1 ? N : i * step));
-  const band = (i) => Z80 * sig * Math.sqrt(i), mean = (i) => W.reduce((s, w) => s + w[i], 0) / PATHS;
-  return {
-    t0: at, step,
-    center: idx.map((i) => r2(path[i])), lo: idx.map((i) => r2(sp[i] - band(i))), hi: idx.map((i) => r2(sp[i] + band(i))),
-    paths: keep.map((w) => idx.map((i) => r1(Math.max(sp[i] - band(i), Math.min(sp[i] + band(i), sp[i] + w[i] - mean(i)))))),
-    close: r2(tail.reduce((s, v) => s + v, 0) / tail.length), frozen: done, at,
-  };
+  const px = new Map(g.map((p) => [p.t, p.px])), last = g.at(-1)?.t, M = last == null ? null : last - ((((last - 4) % 60) + 60) % 60);
+  const s15 = M == null ? null : sigmaFrom(Array.from({ length: 31 }, (_, j) => px.get(M - 900 + 30 * j) ?? null), 30);
+  const sb = s15 ? Math.sqrt((sig * sig + (s15 * a.px) ** 2) / 2) : sig, N = end - a.t;
+  const n = Math.min(150, Math.ceil(N / step) + 1), idx = Array.from({ length: n }, (_, k) => (k === n - 1 ? N : k * step));
+  let paths = [];
+  const sp = L / 30, q = Array.from({ length: SPAN }, (_, j) => (px.get(M - (j + 1) * sp) - px.get(M)) / (sig * Math.sqrt(L / 2)));
+  if (lib && M != null && q.every((v) => v === v)) {
+    const { G, at, sg } = lib, o = (a.t - M) / 5;
+    const Gi = (x) => { const f = Math.floor(x); return G[f] + (G[f + 1] - G[f]) * (x - f); };
+    paths = matches(lib, q, M, sp, L).map((c) => idx.map((k) => r1(a.px + (sig / sg[c]) * (Gi(at[c] + o + k / 5) - Gi(at[c] + o)))));
+  }
+  const band = (k) => (CONE[L] ?? 1.2816) * sb * Math.sqrt(k);
+  return { t0: a.t, step, center: idx.map(() => r2(a.px)), lo: idx.map((k) => r2(a.px - band(k))), hi: idx.map((k) => r2(a.px + band(k))), paths };
 }
 
-// What the engine keeps at half-time (plan §2.3): the projection plus its anchor price and pick (a tie goes to Up, as
-// the settlement does; no pick without a price to beat).
-export const freezeProject = (p, ptb) => ({ ...p, frozen: true, anchor: p.center[0], pick: ptb == null ? null : p.close >= ptb ? 'up' : 'down' });
+// How many of the past-chart lines end at or above the price to beat: { up, n }, or null without lines or a price to beat.
+export const pastCount = (p, ptb) => (p?.paths?.length && ptb != null ? { up: p.paths.filter((l) => l.at(-1) >= ptb).length, n: p.paths.length } : null);
 
 // ---------- finish score ----------
 
 // Four readings toward Up in [−1, 1] (plan §2.4), their mean as a 50–100 lean to one side. Untested weights; not a
 // win chance. sig: σ$; walls: $ of live walls between BTC and the price to beat, null when the book is not connected;
-// btc120: BTC 120 s ago; projClose: the projected close. null without BTC, a price to beat or σ$ (no made-up score).
-export function finishScore({ btc, ptb, sig, tau, lockedAvg = null, walls = null, btc120 = null, projClose = null }) {
+// btc120: BTC 120 s ago; past: pastCount() of the Project lines. null without BTC, a price to beat or σ$ (no made-up score).
+export function finishScore({ btc, ptb, sig, tau, lockedAvg = null, walls = null, btc120 = null, past = null }) {
   if (!(btc > 0 && ptb > 0 && sig > 0)) return null;
   const gap = btc - ptb, side = (v) => (v >= 0 ? 'above' : 'below');
   const v1 = 2 * Phi(zScore({ S: btc, K: ptb, sigma: sig / btc, tau, lockedAvg })) - 1;
   const v2 = walls ? Math.sign(gap) * Math.min(1, walls / 2e6) : 0;
   const d2 = btc120 == null ? null : btc - btc120, v3 = d2 == null ? 0 : clamp1(d2 / (sig * Math.sqrt(120)));
-  const dp = projClose == null ? null : projClose - btc, v4 = dp == null ? 0 : clamp1(dp / (sig * Math.sqrt(Math.max(1, tau))));
+  const v4 = past ? (2 * past.up - past.n) / past.n : 0, lead = past && (past.up * 2 >= past.n ? ['Up', past.up] : ['Down', past.n - past.up]);
   const v = [v1, v2, v3, v4], S = v.reduce((s, x) => s + x, 0) / 4, arrow = (x) => (x > 0.1 ? 'up' : x < -0.1 ? 'down' : 'flat');
   const texts = [
     `${Math.round(Math.abs(gap)) ? `BTC is ${usd(gap)} ${side(gap)}` : 'BTC is at'} the price to beat. A typical move in the time left is about ${usd(sig * Math.sqrt(effSeconds(tau)))}.`,
@@ -275,14 +262,14 @@ export function finishScore({ btc, ptb, sig, tau, lockedAvg = null, walls = null
       : walls > 0 && gap ? `${big(walls)} of ${gap < 0 ? 'sell' : 'buy'} orders sit between BTC and the price to beat.` : 'No big orders sit between BTC and the price to beat.',
     d2 == null ? 'No BTC price from 2 minutes ago yet.'
       : Math.round(Math.abs(d2)) ? `BTC moved ${usd(d2)} ${d2 > 0 ? 'up' : 'down'} in the last 2 minutes.` : 'BTC is level with 2 minutes ago.',
-    dp == null ? 'No projected path yet.'
-      : Math.round(Math.abs(dp)) ? `The projected path ends ${usd(dp)} ${side(dp)} BTC now.` : 'The projected path ends level with BTC now.',
+    !past ? 'No past charts yet.'
+      : past.up * 2 === past.n ? `Similar past charts split ${past.up} and ${past.n - past.up}.` : `${lead[1]} of ${past.n} similar past charts finished ${lead[0]}.`,
   ];
-  const labels = ['Gap vs typical move', 'Walls in the way', 'Last 2 min', 'Projected path'];
+  const labels = ['Gap vs typical move', 'Walls in the way', 'Last 2 min', 'Past charts'];
   return { side: S >= 0 ? 'up' : 'down', score: Math.round(50 + 50 * Math.abs(S)), v, rows: labels.map((l, i) => [l, arrow(v[i]), texts[i]]) };
 }
 
-// ---------- grading (research/aid_records.mjs; plan §2.2–2.3) ----------
+// ---------- grading (research/aid_records.mjs; plan §2.2) ----------
 
 // Waves at checkpoint `at`: hit = a grid point in (at, end] inside the box; mirror = the same for the box reflected
 // about the checkpoint price (same height and near-edge distance, other side); luck = their mean.
@@ -294,7 +281,4 @@ export function gradeWaves(target, grid, at, end) {
   return { hit, mirror, luck: (hit + mirror) / 2 };
 }
 
-// Project: the half-time pick against the result, and the market's favorite at half-time (Up mid ≥ 0.5) against it.
-export function gradeProject(pick, upWon, upMid = null) {
-  return { right: +(pick === (upWon ? 'up' : 'down')), market: upMid == null ? null : +((upMid >= 0.5) === !!upWon) };
-}
+// Project's record (the cone's hold, the past charts' majority) is graded in research/aid_records.mjs.

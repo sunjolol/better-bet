@@ -86,7 +86,7 @@ export function ptbOf(ix, market, phase, nowSec) {
   return avg != null ? { ptb: avg, projected: true } : { ptb: null, projected: false };
 }
 
-// y-range: BTC has one range the aids share (plan §3.1): px ∪ the Waves box ∪ the Project center ∪ the price to beat, padded
+// y-range: BTC has one range the aids share (plan §3.1): px ∪ the Waves box ∪ the Project cone ∪ the price to beat, padded
 // 15% of the span and rounded out to $5 from the price to beat. It never depends on the aid toggles (the panel's), so a toggle
 // never rescales. A floor of ± 0.015% keeps a flat line off a zero-height range. ETH keeps the symmetric range.
 // The box counts only while its near edge is within the range BTC reaches 8 times in 10 before the close,
@@ -114,7 +114,7 @@ export function chartOf(samples, market, phase, ptb, nowSec, markers = [], proje
   if (market.asset === 'btc') {
     const box = aids?.waves?.target ?? [], btc = vals.at(-1), reach = sig > 0 ? 1.2816 * sig * Math.sqrt(Math.max(market.end - nowSec, 30)) : Infinity;
     near = box.length > 0 && btc != null && Math.max(0, box[0] - btc, btc - box[1]) <= reach;
-    const offs = [...vals, ...(near ? box : []), ...(aids?.project?.center ?? [])].map((v) => v - c), fl = c * 0.00015 || 1;
+    const offs = [...vals, ...(near ? box : []), ...(aids?.project ? [aids.project.lo.at(-1), aids.project.hi.at(-1)] : [])].map((v) => v - c), fl = c * 0.00015 || 1;
     const top = Math.max(fl, ...offs), bot = Math.min(-fl, ...offs), pad = 0.15 * (top - bot);
     [yMin, yMax] = [c + Math.floor((bot - pad) / 5) * 5, c + Math.ceil((top + pad) / 5) * 5];
   } else {

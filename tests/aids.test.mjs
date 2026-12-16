@@ -1,11 +1,11 @@
 // node extension/tests/aids.test.mjs  (Node 22+). The reading aids (engine/aids.js): grid, zigzag, Elliott count,
-// target boxes, the projection (band, seeding, freeze), the Finish score and the grading the records use.
+// target boxes, Project (the cone and the past-chart lines), the Finish score and the grading the records use.
 import './tz-et.mjs';
 import assert from 'node:assert/strict';
-import { Phi, zScore, effSeconds } from '../lib/math.js';
+import { Phi, zScore, effSeconds, sigmaFrom } from '../lib/math.js';
 import {
-  gridOf, minutePoints, sigUsd, zigzag, countWaves, fits, steadyCount, targetBox, wavesAt, walk, projectAt, freezeProject, finishScore,
-  gradeWaves, gradeProject,
+  gridOf, minutePoints, sigUsd, zigzag, countWaves, fits, steadyCount, targetBox, wavesAt, projectAt, pastLibrary, matches, pastCount,
+  finishScore, gradeWaves,
 } from '../engine/aids.js';
 
 const near = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, `${a} != ${b}`);
@@ -94,85 +94,77 @@ assert.equal(wavesAt(grid, { start: START, end: START + 900, sig: null, now: STA
 // the turn scales with the window: σ$ 3 makes 15m turns $23.2, so the mock's $16 bounce is no turn and its count is gone
 assert.equal(wavesAt(grid, { start: START, end: START + 900, sig: 3, now: START + 400 })?.wave ?? null, null);
 
-// projection: band, spine, points
-const base = { slug: 'cpc-btc-updown-15m-test', start: START, end: START + 900, step: 6, grid, sig: SIG };
-const p1 = projectAt({ ...base, now: START + 400 });
-assert.equal(p1.frozen, false); assert.equal(p1.at, START + 399); assert.equal(p1.t0, START + 399);
-assert.ok(p1.center.length <= 150 && [p1.lo, p1.hi, ...p1.paths].every((s) => s.length === p1.center.length));
-assert.equal(p1.paths.length, 8);
-assert.deepEqual([p1.lo[0], p1.hi[0], p1.center[0]], [45125, 45125, 45125]); // zero width at the anchor, pinned to BTC
-const N = 900 - 399, last = p1.center.length - 1;
-near(p1.hi[last] - p1.lo[last], 2 * 1.2816 * SIG * Math.sqrt(N), 0.02);
-assert.ok(p1.paths.every((pp) => pp.every((v, i) => v >= p1.lo[i] - 0.05 && v <= p1.hi[i] + 0.05))); // clipped to the band
-// the spine cascades 5 → A → B → C from the box midpoints, then stays flat, squeezed into the 80% random-walk range from
-// the anchor (sq): the highlighted path is pinned to it at the end
-const sq = (raw, dt) => { const E = 1.2816 * SIG * Math.sqrt(dt); return 45125 + E * Math.tanh((raw - 45125) / E); };
-let P = w.pivots.map((p) => p.px);
-for (const n of [5, 6, 7, 8]) { const b = targetBox(P, -1); P.push((b.target[0] + b.target[1]) / 2); assert.equal(P.length, n + 1); }
-near(p1.center[last], sq(P.at(-1), N), 0.01);
-near((p1.lo[last] + p1.hi[last]) / 2, sq(P.at(-1), N), 0.01);
-// the spine never leaves the range 8 in 10 random walks from the anchor reach
-assert.ok(p1.lo.every((v, i) => !i || Math.abs((v + p1.hi[i]) / 2 - 45125) <= 1.2816 * SIG * Math.sqrt(Math.min(i * 6, N)) + 0.01));
-// the band is ±1.2816·σ$·√Δt around the spine at every point, not only at the end
-assert.ok(p1.lo.every((v, i) => Math.abs((p1.hi[i] - v) / 2 - 1.2816 * SIG * Math.sqrt(Math.min(i * 6, N))) <= 0.01));
-// no kinks at the waypoints (plan §10, cosine easing): the knots of wave 5 and A sit at anchor + 10 s and + 80 s (D̄ = 70 s,
-// the last pivot 80 s before the anchor); at 1 s steps the spine's second difference there is no bigger than inside the
-// legs around it (a straight-line spine has 0 inside and a spike of $4.0 and $1.2 at those two knots)
-const sm = projectAt({ ...base, step: 1, now: START + 400 }), mid = sm.lo.slice(0, 149).map((v, i) => (v + sm.hi[i]) / 2);
-const d2 = (i) => Math.abs(mid[i + 1] - 2 * mid[i] + mid[i - 1]);
-for (const [a, k, b] of [[0, 10, 80], [10, 80, 148]]) {
-  const inside = Math.max(...Array.from({ length: b - a - 1 }, (_, j) => a + 1 + j).filter((i) => Math.abs(i - k) > 1).map(d2));
-  assert.ok(d2(k) <= inside + 0.02, `knot at +${k}: ${d2(k)} vs ${inside}`);
-}
-near(mid[10], sq(targetBox(w.pivots.map((p) => p.px), -1).target.reduce((s, x) => s + x) / 2, 10), 0.01); // and it still heads for the box midpoint
-// without a count the spine is flat at BTC now
-const flat = projectAt({ ...base, grid: grid.map((q) => ({ t: q.t, px: PTB })), now: START + 400 });
-near(flat.center.at(-1), PTB, 0.01); near((flat.lo.at(-1) + flat.hi.at(-1)) / 2, PTB, 0.01);
-
-// band coverage: about 8 in 10 of 2000 seeded paths end inside ±1.2816·σ$·√Δt
-let inside = 0;
-for (let k = 0; k < 2000; k++) { const v = walk('coverage', k, 0, 450, SIG)[450]; if (Math.abs(v) <= 1.2816 * SIG * Math.sqrt(450)) inside++; }
-assert.ok(Math.abs(inside / 2000 - 0.8) < 0.035, `coverage ${inside / 2000}`);
-
-// seeding: same inputs give the same output; a later anchor shifts each path by a constant (no re-roll); another
-// window draws other paths
-assert.deepEqual(projectAt({ ...base, now: START + 400 }), p1);
-for (const k of [0, 7, 39]) {
-  const a = walk(base.slug, k, START + 399, START + 900, SIG), b = walk(base.slug, k, START + 404, START + 900, SIG);
-  for (const i of [0, 1, 100, 496]) near(a[i + 5] - b[i], a[5], 1e-9);
-}
-assert.notDeepEqual(projectAt({ ...base, slug: 'cpc-btc-updown-15m-other', now: START + 400 }).paths, p1.paths);
-
-// freeze: from half-time on the projection is the one anchored at half-time, and the kept one never changes
-const ph = projectAt({ ...base, now: START + 450 });
-assert.deepEqual([ph.frozen, ph.at], [true, START + 449]);
-assert.deepEqual(projectAt({ ...base, now: START + 700 }), ph); // recomputed after a restart: the same half-time anchor
-const kept = freezeProject(ph, PTB);
-assert.deepEqual([kept.anchor, kept.pick, kept.at], [ph.center[0], ph.close >= PTB ? 'up' : 'down', START + 449]);
-const moved = grid.map((q) => ({ t: q.t, px: q.px + 500 }));
-assert.deepEqual(projectAt({ ...base, grid: moved, now: START + 800, frozen: kept }), ph);
-assert.equal(freezeProject(ph, null).pick, null); // no price to beat yet: no pick
-assert.equal(projectAt({ ...base, grid: moved, now: START + 400, frozen: kept }).frozen, false); // before half-time: live
+// Project's cone: centered on BTC at the anchor, ±1.21·σ$·√Δt in 15m (σ$ the hour's alone: this grid has no 15 min before
+// the match minute), with no lines without a library
+const base = { start: START, end: START + 900, step: 6, grid, sig: SIG };
+const p1 = projectAt({ ...base, now: START + 400 }), N = 900 - 399;
+assert.equal(p1.t0, START + 399);
+assert.ok(p1.center.length <= 150 && [p1.lo, p1.hi].every((s) => s.length === p1.center.length));
+assert.ok(p1.center.every((v) => v === 45125)); // BTC at the anchor, all the way
+assert.deepEqual([p1.lo[0], p1.hi[0], p1.paths], [45125, 45125, []]); // zero width at the anchor; no library, no lines
+assert.ok(p1.hi.every((v, i) => Math.abs(v - 45125 - 1.21 * SIG * Math.sqrt(Math.min(i * 6, N))) <= 0.01));
+assert.ok(p1.lo.every((v, i) => Math.abs(45125 - v - (p1.hi[i] - 45125)) <= 0.011));
+near(projectAt({ ...base, end: START + 300, step: 2, now: START + 100 }).hi.at(-1) - at(99), 1.11 * SIG * Math.sqrt(201), 0.01); // 5m: its own multiple
 assert.equal(projectAt({ ...base, now: START + 402, live: { t: START + 402, px: 45120 } }).center[0], 45120); // the live dot
+assert.equal(projectAt({ ...base, sig: null, now: START + 400 }), null);
+// the blend: with the 15 min before the match minute in the grid, its swing counts half (σ$² averaged with the hour's).
+// BTC steps $30 every 30 s there, far wilder than the hour's σ$
+const zig = Array.from({ length: 400 }, (_, i) => ({ t: START - 1496 + 5 * i, px: 45000 + (Math.floor(i / 6) % 2) * 30 }));
+const zpx = new Map(zig.map((q) => [q.t, q.px])), M0 = START + 484; // the newest whole minute (≡ 4 mod 60) of the grid
+const s15 = sigmaFrom(Array.from({ length: 31 }, (_, j) => zpx.get(M0 - 900 + 30 * j)), 30) * zig.at(-1).px;
+assert.ok(s15 > 2 * SIG);
+near(projectAt({ ...base, grid: zig, now: START + 499 }).hi.at(-1) - zig.at(-1).px, 1.21 * Math.sqrt((SIG ** 2 + s15 ** 2) / 2) * Math.sqrt(401), 0.01);
+
+// past charts: a seeded 3-day walk as the library (5 s points, ending a day before START)
+let sd = 11;
+const rn = () => ((sd = (sd * 48271) % 2147483647) / 2147483647 - 0.5);
+const LT0 = START - 4 * 86400 - 1, G = new Float32Array(3 * 17280);
+for (let k = 0, v = 45000; k < G.length; k++) G[k] = v += 3 * rn();
+const lib = pastLibrary(LT0, G), cs = lib.at.length >> 1, is = lib.at[cs];
+assert.ok(lib.at.every((i, c) => !c || i - lib.at[c - 1] >= 12) && lib.sg.every((v) => v > 0)); // minutes apart, each with its σ$
+// matches: the moment whose half-window before it is the query leads; one per 15 min episode; all finished before M
+const q = Array.from({ length: 15 }, (_, j) => (G[is - 6 * (j + 1)] - G[is]) / (lib.sg[cs] * Math.sqrt(450)));
+const late = LT0 + 5 * (is + 196) + 3000, ms = matches(lib, q, late, 30, 900);
+assert.equal(ms.length, 8); assert.equal(ms[0], cs);
+assert.ok(ms.every((c, k) => ms.every((d, j) => j === k || Math.abs(lib.at[c] - lib.at[d]) >= 180)), 'one per episode');
+assert.ok(ms.every((c) => LT0 + 5 * (lib.at[c] + 196) <= late), 'no look-ahead');
+assert.ok(matches(lib, q, LT0 + 5 * (is + 195), 30, 900).every((c) => lib.at[c] < is), 'the moment itself has not finished yet');
+// a chart repeating that moment's moves ×2 (σ$ ×2): its first line carries on as the library did, scaled ×2, from the anchor;
+// 10 s later, inside the same minute, the same past chart carries on from 2 points further
+const qg = Array.from({ length: 202 }, (_, k) => { const t = START + 364 - 960 + 5 * k; return { t, px: 45125 + 2 * (G[is + (t - START - 364) / 5] - G[is]) }; });
+const pq = projectAt({ ...base, grid: qg, sig: 2 * lib.sg[cs], now: START + 400, lib });
+const gAt = (k) => 45125 + 2 * (G[is + k] - G[is]);
+assert.equal(pq.paths.length, 8); assert.equal(pq.paths[0].length, pq.center.length);
+for (const k of [0, 5, 10, 50, 80]) near(pq.paths[0][k], gAt(7 + (k * 6) / 5), 0.06);
+near(pq.paths[0].at(-1), gAt(107) + 2 * 0.2 * (G[is + 108] - G[is + 107]), 0.06); // the close, 501 s on: between two 5 s points
+const pq2 = projectAt({ ...base, grid: qg, sig: 2 * lib.sg[cs], now: START + 410, lib });
+for (const k of [0, 5, 10]) near(pq2.paths[0][k], gAt(9 + (k * 6) / 5), 0.06);
+assert.ok(pq.paths.every((l) => Math.abs(l[0] - pq.center[0]) <= 0.05)); // every line starts at the anchor (lines keep 1 decimal)
+// pastCount: lines ending at or above the price to beat
+assert.deepEqual(pastCount({ paths: [[1, 5], [1, 3], [1, 4]] }, 4), { up: 2, n: 3 });
+assert.deepEqual([pastCount({ paths: [] }, 4), pastCount(null, 4), pastCount({ paths: [[1, 5]] }, null)], [null, null, null]);
 
 // Finish score on known readings
-const fin = { btc: 45125, ptb: 45182, sig: 3.67, tau: 500, walls: 1.1e6, btc120: 45111, projClose: 45103 };
+const fin = { btc: 45125, ptb: 45182, sig: 3.67, tau: 500, walls: 1.1e6, btc120: 45111, past: { up: 2, n: 8 } };
 const fs = finishScore(fin);
 const v1 = 2 * Phi(zScore({ S: 45125, K: 45182, sigma: 3.67 / 45125, tau: 500 })) - 1;
-const v = [v1, -0.55, 14 / (3.67 * Math.sqrt(120)), -22 / (3.67 * Math.sqrt(500))];
+const v = [v1, -0.55, 14 / (3.67 * Math.sqrt(120)), -0.5];
 fs.v.forEach((x, i) => near(x, v[i], 1e-9));
 assert.deepEqual([fs.side, fs.score], ['down', Math.round(50 + 50 * Math.abs(v.reduce((s, x) => s + x, 0) / 4))]);
 assert.deepEqual(fs.rows, [
   ['Gap vs typical move', 'down', `BTC is $57 below the price to beat. A typical move in the time left is about $${Math.round(3.67 * Math.sqrt(effSeconds(500)))}.`],
   ['Walls in the way', 'down', '$1.1M of sell orders sit between BTC and the price to beat.'],
   ['Last 2 min', 'up', 'BTC moved $14 up in the last 2 minutes.'],
-  ['Projected path', 'down', 'The projected path ends $22 below BTC now.'],
+  ['Past charts', 'down', '6 of 8 similar past charts finished Down.'],
 ]);
-const up = finishScore({ ...fin, btc: 45240, walls: null, btc120: 45240, projClose: 45300 });
+const up = finishScore({ ...fin, btc: 45240, walls: null, btc120: 45240, past: { up: 7, n: 8 } });
 assert.deepEqual([up.side, up.rows[1], up.rows[2][1], up.rows[2][2], up.rows[3][1]],
   ['up', ['Walls in the way', 'flat', 'The order book is not connected.'], 'flat', 'BTC is level with 2 minutes ago.', 'up']);
 assert.equal(finishScore({ ...fin, walls: 0 }).rows[1][2], 'No big orders sit between BTC and the price to beat.');
-assert.equal(finishScore({ ...fin, btc: 45182, walls: 0, btc120: 45182, projClose: 45182 }).score, 50); // all level
+assert.equal(finishScore({ ...fin, btc: 45182, walls: 0, btc120: 45182, past: { up: 4, n: 8 } }).score, 50); // all level
+assert.deepEqual(finishScore({ ...fin, past: { up: 4, n: 8 } }).rows[3], ['Past charts', 'flat', 'Similar past charts split 4 and 4.']);
+assert.deepEqual(finishScore({ ...fin, past: { up: 5, n: 8 } }).rows[3], ['Past charts', 'up', '5 of 8 similar past charts finished Up.']);
+assert.deepEqual(finishScore({ ...fin, past: null }).rows[3], ['Past charts', 'flat', 'No past charts yet.']);
 assert.equal(finishScore({ ...fin, walls: 999600 }).rows[1][2], '$1.0M of sell orders sit between BTC and the price to beat.');
 assert.equal(finishScore({ ...fin, sig: null }), null); // no σ$: no score rather than a made-up one
 assert.equal(finishScore({ ...fin, btc: NaN }), null);
@@ -184,10 +176,6 @@ assert.deepEqual(gradeWaves([105, 110], tiny, 9, 15), { hit: 1, mirror: 0, luck:
 assert.deepEqual(gradeWaves([90, 95], pts([[4, 100], [9, 100], [14, 106], [19, 100]]), 9, 20), { hit: 0, mirror: 1, luck: 0.5 });
 assert.deepEqual(gradeWaves([110, 120], tiny, 9, 20), { hit: 0, mirror: 0, luck: 0 });
 assert.equal(gradeWaves([105, 110], tiny, 14, 20).hit, 0); // only points after the checkpoint count
-assert.deepEqual(gradeProject('up', 1, 0.62), { right: 1, market: 1 });
-assert.deepEqual(gradeProject('down', 1, 0.5), { right: 0, market: 1 }); // a 50¢ mid counts as Up favored
-assert.deepEqual(gradeProject('down', 0, 0.7), { right: 1, market: 0 });
-assert.deepEqual(gradeProject('up', 0), { right: 0, market: null });
 
 // steadyCount: on seeded random walks, update by update, a count keeps its first turn and its numbers while it still
 // fits; its first turn moves only when the held count, with the turns since, no longer fits. The old rule (countWaves on
