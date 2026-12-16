@@ -140,9 +140,15 @@ near(pq.paths[0].at(-1), gAt(107) + 2 * 0.2 * (G[is + 108] - G[is + 107]), 0.06)
 const pq2 = projectAt({ ...base, grid: qg, sig: 2 * lib.sg[cs], now: START + 410, lib });
 for (const k of [0, 5, 10]) near(pq2.paths[0][k], gAt(9 + (k * 6) / 5), 0.06);
 assert.ok(pq.paths.every((l) => Math.abs(l[0] - pq.center[0]) <= 0.05)); // every line starts at the anchor (lines keep 1 decimal)
-// pastCount: lines ending at or above the price to beat
-assert.deepEqual(pastCount({ paths: [[1, 5], [1, 3], [1, 4]] }, 4), { up: 2, n: 3 });
-assert.deepEqual([pastCount({ paths: [] }, 4), pastCount(null, 4), pastCount({ paths: [[1, 5]] }, null)], [null, null, null]);
+// settle: each line's average over the final 60 s, from its points at end âˆ’ 60 on (step 6: 444 to 498 s and the close at 500)
+const tailJ = pq.center.flatMap((_, j) => (j === pq.center.length - 1 || j * 6 >= 440 ? [j] : []));
+assert.equal(pq.settle.length, 7); assert.equal(tailJ.length, 11);
+near(pq.settle[0], tailJ.reduce((s, j) => s + pq.paths[0][j], 0) / tailJ.length, 0.06);
+// pastCount: lines that settle at or above the price to beat; in the final minute the printed part counts at lockedAvg
+assert.deepEqual(pastCount({ t0: 0, end: 600, paths: [[1], [1], [1]], settle: [5, 3, 4] }, 4), { up: 2, n: 3 });
+assert.deepEqual(pastCount({ t0: 570, end: 600, paths: [[1], [1]], settle: [7, 5] }, 4, 2), { up: 1, n: 2 }); // (30Â·2 + 30Â·7)/60 = 4.5, (30Â·2 + 30Â·5)/60 = 3.5
+assert.deepEqual(pastCount({ t0: 570, end: 600, paths: [[1]], settle: [5] }, 4), { up: 1, n: 1 }); // no locked average yet: the line alone
+assert.deepEqual([pastCount({ paths: [] }, 4), pastCount(null, 4), pastCount({ paths: [[1, 5]], settle: [5] }, null)], [null, null, null]);
 
 // Finish score on known readings
 const fin = { btc: 45125, ptb: 45182, sig: 3.67, tau: 500, walls: 1.1e6, flow: { buy: 1.3e6, sell: 0.9e6, secs: 119 }, past: { up: 2, n: 8 } };

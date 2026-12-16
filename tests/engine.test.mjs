@@ -727,8 +727,8 @@ const ids = (fired) => fired.map((f) => `${f.ruleId}/${f.tier}`);
   const hidden = [{ ...model({ now: T }).ports[0], visible: false }]; // 5 s polling: thresholds 10 s / 20 s
   assert.deepEqual([10000, 10001, 20000, 20001].map((a) => F({ index: idx(a), ports: hidden }).brti.status), ['live', 'stale', 'stale', 'down']);
   assert.deepEqual(ST.feedsOf(model({ now: (end + 5) * 1000, ws: { status: 'open', lastMsgAt: 0 } })).book, { status: 'off', ageMs: null }); // ended window
-  assert.equal(ST.feedsOf(model({ now: (start - 91) * 1000 })).book.status, 'off'); // not trading yet
-  assert.equal(ST.feedsOf(model({ now: (start - 90) * 1000 })).book.status, 'live');
+  assert.equal(ST.feedsOf(model({ now: (start - 1) * 1000 })).book.status, 'off'); // not trading yet: trading opens at the start
+  assert.equal(ST.feedsOf(model({ now: start * 1000 })).book.status, 'live');
   const bk = (age) => ({ [M0.slug]: { ...book(0.54, 0.55), at: T - age } });
   assert.deepEqual([10000, 10001, 30000, 30001].map((a) => F({ books: bk(a) }).book.status), ['live', 'stale', 'stale', 'down']);
   assert.equal(F({ books: bk(0), ws: { status: 'connecting', lastMsgAt: 0 } }).book.status, 'down');
@@ -918,7 +918,7 @@ function fixtureStates() {
   nx.ports[0].visible = false;
   nx.books[slug] = { ...book(0.4, 0.42), at: nx.now };
   nx.books[slugOf('btc', '5m', end)] = { ...book(0.5, 0.51), at: nx.now - 40000 };
-  assert.equal(ST.feedsOf(nx).book.status, 'down'); // the worst watched book, which used to gate every alert
+  assert.equal(ST.feedsOf(nx).book.status, 'live'); // the next window has not started, so its quiet book is not counted
   assert.deepEqual(A.detect(nx).map((x) => x.alertId), ['target_hit', 'final_minute']);
 
   // tones: guard gain never below the 0.3 volume floor

@@ -238,11 +238,21 @@ export function projectAt({ start, end, step, grid, sig, now, live = null, lib =
     paths = matches(lib, q, M, sp, L).map((c) => idx.map((k) => r1(a.px + (sig / sg[c]) * (Gi(at[c] + o + k / 5) - Gi(at[c] + o)))));
   }
   const band = (k) => (CONE[L] ?? 1.2816) * sb * Math.sqrt(k);
-  return { t0: a.t, step, center: idx.map(() => r2(a.px)), lo: idx.map((k) => r2(a.px - band(k))), hi: idx.map((k) => r2(a.px + band(k))), paths };
+  // settle: each line's average over the window's final 60 s (its points from end âˆ’ 60 on; in the final minute, all of
+  // them), as Polymarket settles on the 60 s average and not on the last price
+  const tail = idx.flatMap((k, j) => (k >= N - 60 ? [j] : [])), settle = paths.map((l) => r1(tail.reduce((s, j) => s + l[j], 0) / tail.length));
+  return { t0: a.t, end, step, center: idx.map(() => r2(a.px)), lo: idx.map((k) => r2(a.px - band(k))), hi: idx.map((k) => r2(a.px + band(k))), paths, settle };
 }
 
-// How many of the past-chart lines end at or above the price to beat: { up, n }, or null without lines or a price to beat.
-export const pastCount = (p, ptb) => (p?.paths?.length && ptb != null ? { up: p.paths.filter((l) => l.at(-1) >= ptb).length, n: p.paths.length } : null);
+// How many of the past-chart lines settle at or above the price to beat: { up, n }, or null without lines or a price to
+// beat. A line settles on its final-60 s average (projectAt settle); in the final minute the seconds already printed count
+// at lockedAvg, the rest at the line's average, as the settlement does.
+export function pastCount(p, ptb, lockedAvg = null) {
+  if (!p?.paths?.length || ptb == null) return null;
+  const left = Math.min(60, p.end - p.t0), done = 60 - left;
+  const fin = (i) => (done > 0 && lockedAvg != null ? (done * lockedAvg + left * p.settle[i]) / 60 : p.settle[i]);
+  return { up: p.paths.filter((_, i) => fin(i) >= ptb).length, n: p.paths.length };
+}
 
 // ---------- finish score ----------
 

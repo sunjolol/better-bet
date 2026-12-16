@@ -313,7 +313,7 @@
           + `<span class="nx-s num l">${esc(`${F.timeRange(m.end, 2 * m.end - m.start)} ${F.ZONE}`)} · live now · ${F.countdown(s.clock.nextSecsLeft)} left</span></button>`);
       }
       const sides = s.sides || (frozen && ui.lastSides?.slug === s.market.slug ? ui.lastSides.sides : null);
-      if (!sides) return dec(`<div class="card ph">${s.phase === 'pre' ? 'Trading opens about 90 seconds before the start' : frozen ? 'Result in a few seconds' : 'Waiting for prices'}</div>`);
+      if (!sides) return dec(`<div class="card ph">${s.phase === 'pre' ? 'Trading opens when the window starts' : frozen ? 'Result in a few seconds' : 'Waiting for prices'}</div>`);
       const cool = cd >= 1 && !frozen;
       const over = cool ? `<div class="cd-o"${coolTip}><div class="cd-h">${I('break')}<span class="micro">COOL-DOWN</span></div><div class="cd-cd num">${F.countdown(cd)}</div><div class="cd-a num">${lost}</div>${drain}</div>` : '';
       const u = sides.up, fresh = !(u.source === 'history' && !(u.ageMs <= 90000));

@@ -239,13 +239,14 @@
       under.push(`<path d="${band}" style="fill:var(--aid-proj);fill-opacity:.15;pointer-events:none"/>`, edge(PJ.hi), edge(PJ.lo));
       // the lines end 8px in, so their end dots show whole and clear of the frame
       const kx = Math.max(0, w - 8 - px0) / Math.max(1, w - px0), lx = xs.map((x) => r1(px0 + (x - px0) * kx));
-      const side = (v) => (ptb == null ? 'var(--aid-proj)' : v >= ptb ? 'var(--up-text)' : 'var(--down-text)');
+      // a line's side is where its final-60 s average settles (the engine's settle), as Polymarket settles
+      const fin = (p, i) => PJ.settle?.[i] ?? p.at(-1), side = (v) => (ptb == null ? 'var(--aid-proj)' : v >= ptb ? 'var(--up-text)' : 'var(--down-text)');
       under.push(`<g style="pointer-events:none">${PJ.paths.map((p) => `<path d="${M(p.map((v, i) => [lx[i], Yu(v)]))}" style="fill:none;stroke:var(--aid-proj);stroke-opacity:.45;stroke-width:1.25;stroke-linejoin:round"/>`).join('')}`
-        + PJ.paths.map((p) => [Yu(p.at(-1)), p.at(-1)]).filter(([y]) => y >= 0 && y <= h)
+        + PJ.paths.map((p, i) => [Yu(p.at(-1)), fin(p, i)]).filter(([y]) => y >= 0 && y <= h)
           .map(([y, v]) => `<circle cx="${lx.at(-1)}" cy="${y}" r="3.25" style="fill:${side(v)};stroke:var(--aid-plate);stroke-width:1.25"/>`).join('') + '</g>');
       pEnd = [w - 8, Y(PJ.center.at(-1))];
       if (ptb != null && PJ.paths.length && t1 - PJ.t0 > 60) { // the count, just outside the cone at the close (above it, else below); none in the final minute
-        const n = PJ.paths.length, up = PJ.paths.filter((p) => p.at(-1) >= ptb).length;
+        const n = PJ.paths.length, up = PJ.paths.filter((p, i) => fin(p, i) >= ptb).length;
         const txt = up * 2 > n ? `${up} of ${n} finished Up` : up * 2 < n ? `${n - up} of ${n} finished Down` : `${up} Up, ${n - up} Down`;
         const top = Y(PJ.hi.at(-1)) - 22, y = top >= 16 ? top : Math.min(h - 36, Y(PJ.lo.at(-1)) + 5);
         pChip = [y, y + 17];

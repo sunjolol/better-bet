@@ -374,10 +374,10 @@ function finishOf(m, ptb, walls, nowSec) {
   const B = st.coinbase === 'live' || st.kraken === 'live' ? walls.filter((w) => w.side === side && w.b >= sec && w.p > lo && w.p < hi).reduce((t, w) => t + w.usd, 0) : null;
   // buyers vs sellers looks back as long as the window has left to run (the user's pick, 2026-12-16: the bet is on where
   // BTC is that far ahead), never under FLOW_MIN (aids.js); the book keeps 20 minutes of trades (book.js KEEP), more than any 15m window
-  const past = pastCount(model.aids[m.slug]?.project, ptb);
+  const lockedAvg = lock?.n ? ptb + lock.lockedGap : null, past = pastCount(model.aids[m.slug]?.project, ptb, lockedAvg);
   const flow = st.coinbase === 'live' || st.kraken === 'live' ? spot.flow(sec, Math.max(FLOW_MIN, Math.ceil(m.end - nowSec))) : null;
   const f = finishScore({ btc: last.px, ptb, sig: sigUsd(ix.sigma, last.px, model.rates?.volByHour, nowSec), tau: Math.ceil(m.end - nowSec),
-    lockedAvg: lock?.n ? ptb + lock.lockedGap : null, walls: B, flow, past });
+    lockedAvg, walls: B, flow, past });
   if (!f) return null;
   const up = upChanceOf(sidesOf(model, m, 'pre')?.up); // the chance the panel's side boxes show
   // a wall shows after 5 columns (15 s): a book live for less cannot see one yet, so its walls reading is not live

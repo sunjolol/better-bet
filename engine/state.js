@@ -167,8 +167,9 @@ export function feedsOf(model, market = null) {
   const fast = model.ports.some((p) => isView(p) && p.visible) || model.bets.some((b) => openNow(b, now));
   const brti = !live ? OFF : model.gateway?.stopped ? { status: 'down', ageMs: okAt ? Math.round(now - okAt) : null } : byAge(okAt, fast ? 5000 : 10000, fast ? 15000 : 20000);
 
-  // a window's book only moves while it trades (from about 90 s before its start to its end): otherwise the feed is off
-  const trading = slugs.filter((s) => { const m = parseMarket(s); return m && nowSec >= m.start - 90 && nowSec < m.end; });
+  // a window's book only moves while it trades, from its start to its end (facts.md: none of 307,917 recorded trades came
+  // before the start): otherwise the feed is off
+  const trading = slugs.filter((s) => { const m = parseMarket(s); return m && nowSec >= m.start && nowSec < m.end; });
   let book = OFF;
   if (live && trading.length && model.key === 'ok' && !model.signed?.stopped) {
     // per slug, because recorded BTC books keep the socket busy: the worst wins. Before start + 10 s a window may have no
