@@ -81,9 +81,10 @@ const bestOf = (book) => {
 
 // ---------- the grid: one column every 3 s, per asset ----------
 // col = {t, b0 (bucket of row 0), bid/ask (usd per row, ± SPAN rows of the mid), tr (Map bucket -> usd traded since the
-// previous column), mid, wmin}, all in index (BRTI) terms. walls: Map `${venue}|${side}|${venue price}` -> tracked level;
+// previous column), flow ([bought, sold]: usd taken from the asks and from the bids since the previous column), mid,
+// wmin}, all in index (BRTI) terms. walls: Map `${venue}|${side}|${venue price}` -> tracked level;
 // ended: filled walls still in range. basis: per venue, the last 20 (venue mid − BRTI) readings.
-export const newGrid = () => ({ cols: [], pending: new Map(), walls: new Map(), ended: [], basis: {}, shift: {} });
+export const newGrid = () => ({ cols: [], pending: new Map(), flow: [0, 0], walls: new Map(), ended: [], basis: {}, shift: {} });
 
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2 : 0; };
 const pctl = (s, q) => s[Math.min(s.length - 1, Math.floor(q * s.length))]; // s sorted
@@ -110,8 +111,8 @@ export function addColumn(grid, t, books, brti = null) {
   }
   if (!venues.length) return null;
   const mid = brti ?? venues.reduce((x, v) => x + v[2], 0) / venues.length, b0 = Math.floor(mid / ROW) - SPAN, n = 2 * SPAN + 1;
-  const col = { t, b0, bid: new Float64Array(n), ask: new Float64Array(n), tr: grid.pending, mid, wmin: WALL_FLOOR };
-  grid.pending = new Map();
+  const col = { t, b0, bid: new Float64Array(n), ask: new Float64Array(n), tr: grid.pending, flow: grid.flow, mid, wmin: WALL_FLOOR };
+  grid.pending = new Map(); grid.flow = [0, 0];
   for (const [venue, b] of venues) {
     const sh = grid.shift[venue];
     for (const side of ['bid', 'ask']) {
@@ -169,8 +170,22 @@ function trackWalls(grid, col, venues) {
 export function addTrade(grid, venue, side, p, size) {
   const usd = p * size, k = Math.floor((p - (grid.shift[venue] ?? 0)) / ROW);
   grid.pending.set(k, (grid.pending.get(k) ?? 0) + usd);
+  grid.flow[side === 'ask' ? 0 : 1] += usd; // a trade that hits the asks is a buyer paying the asking price
   const w = grid.walls.get(`${venue}|${side}|${p}`);
   if (w) w.filled += usd;
+}
+
+// Buying vs selling over the last `secs` seconds (the Reading's third line; main.js finishOf picks secs): { buy, sell } usd bought from the asks and
+// sold into the bids, and secs, the span covered by the newest unbroken run of columns (shorter just after the feeds
+// open). null when the newest column is over 9 s old (the feeds are down).
+export function flowOf(grid, now, secs) {
+  const cols = grid.cols;
+  if (!cols.length || now - cols.at(-1).t >= 3 * COL) return null;
+  let k = cols.length - 1;
+  while (k > 0 && cols[k].t - cols[k - 1].t <= 3 * COL && cols[k - 1].t >= now - secs) k--;
+  let buy = grid.flow[0], sell = grid.flow[1];
+  for (let i = k + 1; i < cols.length; i++) { buy += cols[i].flow[0]; sell += cols[i].flow[1]; }
+  return { buy, sell, secs: now - cols[k].t };
 }
 
 // -> the plan §3.5 `book` object for one window. base: row 0's bucket, fixed per slug by the caller (from this function's

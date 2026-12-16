@@ -29,7 +29,7 @@
   const TEXT = 'font-family:var(--font-sans);font-size:var(--fs-tiny);font-variant-numeric:tabular-nums';
   // tips on the Project shapes (Waves tips come with the count, aids.waves.tip)
   const TIP = {
-    past: 'Past charts like this one\nWhat the 8 most similar past BTC charts did next, scaled to this chart\'s swings. They change once a minute.',
+    past: 'Past charts like this one\nWhat the 7 most similar past BTC charts did next, scaled to this chart\'s swings. They change once a minute.',
     // aids.waves is null for both reasons and the state does not say which (plan §3.1)
     noCount: 'No wave count\nThere are too few swings yet, or the swings so far break the Elliott wave rules, so there is no target box right now.',
   };

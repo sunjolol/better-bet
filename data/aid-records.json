@@ -11,7 +11,7 @@
   "hit": "a 5 s point after the checkpoint, up to the close, inside the box",
   "luck": "mean of the box and its mirror about the checkpoint price",
   "cone": "±1.21 (15m) or ±1.11 (5m) ·σ$·√Δt from BTC at half-time, σ$ = √((hour σ$² + last-15-min σ$²) / 2); inside = share of the 5 s points to the close inside it",
-  "pastCharts": "8 library minutes (one per 15 min episode, all finished before half-time) nearest on the half-window before it, 15 points, in σ$·√(L/2); majority = 5+ of 8 end at or above the price to beat (4–4 is no pick)",
+  "pastCharts": "7 library minutes (one per 15 min episode, all finished before half-time) nearest on the half-window before it, 15 points, in σ$·√(L/2); majority = more than half of them end at or above the price to beat (a tie is no pick)",
   "side": "BTC's side of the price to beat at half-time, in the windows the majority picked",
   "fiveMinute": "only the 5m window closing with each 15m window is in the history"
  },
@@ -33,20 +33,20 @@
  },
  "project": {
   "15m": {
-   "n": 5751,
-   "inside": 0.8055,
-   "picks": 5193,
-   "right": 0.7643,
-   "side": 0.7703,
+   "n": 5753,
+   "inside": 0.8056,
+   "picks": 5753,
+   "right": 0.7401,
+   "side": 0.758,
    "from": "2026-10-13",
    "to": "2026-12-12"
   },
   "5m": {
-   "n": 5754,
-   "inside": 0.8072,
-   "picks": 5161,
-   "right": 0.7929,
-   "side": 0.8095,
+   "n": 5755,
+   "inside": 0.8073,
+   "picks": 5755,
+   "right": 0.7649,
+   "side": 0.7924,
    "from": "2026-10-13",
    "to": "2026-12-12"
   }

@@ -3,7 +3,7 @@
 import './tz-et.mjs'; // before anything loads ui/format.js
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { COL, BAND_ROWS, crc32, krChecksum, cbBook, cbApply, krBook, krApply, newGrid, addColumn, addTrade, bookView, createBigTrades } from '../engine/book.js';
+import { COL, BAND_ROWS, crc32, krChecksum, cbBook, cbApply, krBook, krApply, newGrid, addColumn, addTrade, bookView, flowOf, createBigTrades } from '../engine/book.js';
 import { createSpotFeeds } from '../engine/spot.js';
 
 const FX = JSON.parse(fs.readFileSync(new URL('./book-fixture.json', import.meta.url), 'utf8'));
@@ -90,6 +90,15 @@ const krSet = (b, side, price, qty) => krApply(b, 'update', { [side]: [{ price, 
   assert.equal(at('ask', 50000), 50006);
   assert.equal(at('ask', 50005), 50010 + 50012 * 0.5);
   assert.equal(at('ask', 49985), 0);
+  // buying vs selling: a trade that hits the asks is bought, one into the bids sold; each column takes what came before it
+  addTrade(g, 'kraken', 'ask', 50000, 2); addTrade(g, 'coinbase', 'bid', 50000, 1);
+  assert.deepEqual(addColumn(g, 303, { coinbase: cb, kraken: kr }, 49995).flow, [100000, 50000]);
+  assert.deepEqual(g.flow, [0, 0]);
+  const f = newGrid(); // flowOf: back 2 minutes along the newest unbroken run of columns, plus trades not in one yet
+  f.cols = [0, 3, 30, 33, 36].map((t) => ({ t, flow: [t, 1] })); f.flow = [1000, 0];
+  assert.deepEqual(flowOf(f, 37, 120), { buy: 1069, sell: 2, secs: 7 }); // the gap after 3 s starts the run at 30
+  assert.deepEqual(flowOf(f, 37, 5), { buy: 1036, sell: 1, secs: 4 });
+  assert.equal(flowOf(f, 46, 120), null); // newest column 10 s old: the feeds are down
   // the view: band = BTC ± $400 before a price to beat exists, one column, now split by side
   const v = bookView(g, { start: 480, now: 300, btc: 49995 });
   assert.equal(v.base, Math.floor(49995 / 5) - 80);

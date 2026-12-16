@@ -186,7 +186,8 @@ export function wavesAt(grid, { start, end, sig, now }) {
 // better than a coin flip, so the cone is centered on BTC now; its width is the part this chart's recent swings get right.
 // CONE, by window length: the multiple of σ$·√Δt (σ$ blended from the last 15 minutes and the trailing hour) holding 80%
 // of the 5 s points of second halves in the first half of Oct 13 – Dec 12 (the second half: 1.17 in 15m, 1.07 in 5m).
-const CONE = { 900: 1.21, 300: 1.11 }, SPAN = 15, LINES = 8, AHEAD = 196, APART = 180; // AHEAD: 5 s points kept after a library moment (16 min + slack)
+const CONE = { 900: 1.21, 300: 1.11 }, SPAN = 15, AHEAD = 196, APART = 180; // AHEAD: 5 s points kept after a library moment (16 min + slack)
+export const LINES = 7; // past-chart lines: an odd count, so their majority never ties (the user's pick, 2026-12-16)
 
 // The past BTC moments Project matches against, built once: G, the 5 s grid (G[i] at T0 + 5i, NaN where missing), and
 // each minute's point whose 15 minutes before and AHEAD points after are complete, with its trailing-hour σ$ (sg).
@@ -245,27 +246,37 @@ export const pastCount = (p, ptb) => (p?.paths?.length && ptb != null ? { up: p.
 
 // ---------- finish score ----------
 
+// FLOW_MIN: the shortest look-back for buyers vs sellers. Polymarket settles on BTC's average over the final 60 s, so in the
+// last minute the trades that count are the ones inside that average. It is also the least it reads after the feeds open.
+export const FLOW_MIN = 60;
+
 // Four readings toward Up in [−1, 1] (plan §2.4), their mean as a 50–100 lean to one side. Untested weights; not a
 // win chance. sig: σ$; walls: $ of live walls between BTC and the price to beat, null when the book is not connected;
-// btc120: BTC 120 s ago; past: pastCount() of the Project lines. null without BTC, a price to beat or σ$ (no made-up score).
-export function finishScore({ btc, ptb, sig, tau, lockedAvg = null, walls = null, btc120 = null, past = null }) {
+// flow: book.js flowOf (BTC bought from the asks and sold into the bids on Coinbase and Kraken, as far back as the window has left),
+// null when those feeds are down; past: pastCount() of the Project lines. null without BTC, a price to beat or σ$ (no
+// made-up score).
+export function finishScore({ btc, ptb, sig, tau, lockedAvg = null, walls = null, flow = null, past = null }) {
   if (!(btc > 0 && ptb > 0 && sig > 0)) return null;
   const gap = btc - ptb, side = (v) => (v >= 0 ? 'above' : 'below');
   const v1 = 2 * Phi(zScore({ S: btc, K: ptb, sigma: sig / btc, tau, lockedAvg })) - 1;
   const v2 = walls ? Math.sign(gap) * Math.min(1, walls / 2e6) : 0;
-  const d2 = btc120 == null ? null : btc - btc120, v3 = d2 == null ? 0 : clamp1(d2 / (sig * Math.sqrt(120)));
+  // buyers vs sellers: the bought share of the dollars traded, as −1 (all sold) to 1 (all bought), unscaled; level until it
+  // has FLOW_MIN of trades. The text names the span it actually counted.
+  const tot = flow ? flow.buy + flow.sell : 0, v3 = flow?.secs >= FLOW_MIN && tot > 0 ? clamp1((flow.buy - flow.sell) / tot) : 0;
+  const span = !flow ? '' : flow.secs >= 90 ? `the last ${Math.round(flow.secs / 60)} minutes` : `the last ${Math.round(flow.secs / 5) * 5} seconds`;
   const v4 = past ? (2 * past.up - past.n) / past.n : 0, lead = past && (past.up * 2 >= past.n ? ['Up', past.up] : ['Down', past.n - past.up]);
   const v = [v1, v2, v3, v4], S = v.reduce((s, x) => s + x, 0) / 4, arrow = (x) => (x > 0.1 ? 'up' : x < -0.1 ? 'down' : 'flat');
   const texts = [
     `${Math.round(Math.abs(gap)) ? `BTC is ${usd(gap)} ${side(gap)}` : 'BTC is at'} the price to beat. A typical move in the time left is about ${usd(sig * Math.sqrt(effSeconds(tau)))}.`,
     walls == null ? 'The order book is not connected.'
       : walls > 0 && gap ? `${big(walls)} of ${gap < 0 ? 'sell' : 'buy'} orders sit between BTC and the price to beat.` : 'No big orders sit between BTC and the price to beat.',
-    d2 == null ? 'No BTC price from 2 minutes ago yet.'
-      : Math.round(Math.abs(d2)) ? `BTC moved ${usd(d2)} ${d2 > 0 ? 'up' : 'down'} in the last 2 minutes.` : 'BTC is level with 2 minutes ago.',
+    !flow ? 'The trade feed is not connected.' : flow.secs < FLOW_MIN ? 'Counting buyers and sellers: it needs a minute of trades after the deck opens.'
+      : !tot ? `No BTC traded in ${span}.` : Math.abs(v3) <= 0.1 ? `Buying and selling are about even: ${big(tot)} of BTC traded in ${span}.`
+        : `${Math.round((50 * (tot + Math.abs(flow.buy - flow.sell))) / tot)}% of the ${big(tot)} of BTC traded in ${span} was ${v3 > 0 ? 'bought at the asking price, so buyers are pushing' : 'sold at the bid, so sellers are pushing'}.`,
     !past ? 'No past charts yet.'
       : past.up * 2 === past.n ? `Similar past charts split ${past.up} and ${past.n - past.up}.` : `${lead[1]} of ${past.n} similar past charts finished ${lead[0]}.`,
   ];
-  const labels = ['Gap vs typical move', 'Walls in the way', 'Last 2 min', 'Past charts'];
+  const labels = ['Gap vs typical move', 'Walls in the way', 'Buyers vs sellers', 'Past charts'];
   return { side: S >= 0 ? 'up' : 'down', score: Math.round(50 + 50 * Math.abs(S)), v, rows: labels.map((l, i) => [l, arrow(v[i]), texts[i]]) };
 }
 

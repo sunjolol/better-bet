@@ -1,7 +1,7 @@
 // Public Coinbase and Kraken BTC sockets for the deck (plan §2.5): both books kept in engine/book.js, a heat column every
 // 3 s, a Coinbase re-snapshot every 10 min (level2_batch has no checksum) and a Kraken resubscribe when its checksum
 // misses. No key, read-only market data. The engine opens them only while a deck is open on a BTC page.
-import { COL, newGrid, cbBook, cbApply, krBook, krApply, addColumn, addTrade, bookView } from './book.js';
+import { COL, newGrid, cbBook, cbApply, krBook, krApply, addColumn, addTrade, bookView, flowOf } from './book.js';
 
 const CB_URL = 'wss://ws-feed.exchange.coinbase.com', KR_URL = 'wss://ws.kraken.com/v2';
 const CB_L2 = { product_ids: ['BTC-USD'], channels: ['level2_batch'] };
@@ -127,5 +127,6 @@ export function createSpotFeeds({ onStatus = () => {}, onBook = () => {}, onTrad
     status,
     grid,
     view: (opts) => bookView(grid, opts), // the plan §3.5 `book` object; see book.js bookView
+    flow: (nowSec, secs) => flowOf(grid, nowSec, secs), // buying vs selling over the last `secs` seconds; see book.js flowOf
   };
 }

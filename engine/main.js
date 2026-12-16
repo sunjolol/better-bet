@@ -17,7 +17,7 @@ import { positionOf } from './position.js';
 import { initialGuard, evaluate, applyAction } from './guardrails.js';
 import * as alerts from './alerts.js';
 import { marketFor, watchOf, isView, hasAids, buildPanelState, buildDashState, sidesOf, upChanceOf, valueFor, ptbOf, phaseOf, lockInOf, finishRecord } from './state.js';
-import { gridOf, minutePoints, sigUsd, wavesAt, projectAt, pastLibrary, pastCount, finishScore } from './aids.js';
+import { gridOf, minutePoints, sigUsd, wavesAt, projectAt, pastLibrary, pastCount, finishScore, FLOW_MIN } from './aids.js';
 import { createSpotFeeds } from './spot.js';
 import { createBigTrades, LEAD, ROW, BAND_ROWS } from './book.js';
 import { createCandles } from './candles.js';
@@ -368,20 +368,22 @@ function completeGrade(slug, upWon) {
 function finishOf(m, ptb, walls, nowSec) {
   const ix = model.index.btc, s = ix?.samples ?? [], last = s.at(-1), sec = Math.floor(nowSec);
   if (!last || ptb == null || nowSec < m.start || nowSec >= m.end) return null;
-  const old = s.findLast((x) => x.t <= sec - 120), btc120 = old && old.t > sec - 125 ? old.px : null;
   const lock = nowSec >= m.end - 60 ? lockInOf(model, m, nowSec) : null, st = spot.status();
   // $ of walls still waiting strictly between BTC and the price to beat, on the side that holds BTC where it is
   const side = last.px < ptb ? 'ask' : 'bid', lo = Math.min(last.px, ptb), hi = Math.max(last.px, ptb);
   const B = st.coinbase === 'live' || st.kraken === 'live' ? walls.filter((w) => w.side === side && w.b >= sec && w.p > lo && w.p < hi).reduce((t, w) => t + w.usd, 0) : null;
+  // buyers vs sellers looks back as long as the window has left to run (the user's pick, 2026-12-16: the bet is on where
+  // BTC is that far ahead), never under FLOW_MIN (aids.js); the book keeps 20 minutes of trades (book.js KEEP), more than any 15m window
   const past = pastCount(model.aids[m.slug]?.project, ptb);
+  const flow = st.coinbase === 'live' || st.kraken === 'live' ? spot.flow(sec, Math.max(FLOW_MIN, Math.ceil(m.end - nowSec))) : null;
   const f = finishScore({ btc: last.px, ptb, sig: sigUsd(ix.sigma, last.px, model.rates?.volByHour, nowSec), tau: Math.ceil(m.end - nowSec),
-    lockedAvg: lock?.n ? ptb + lock.lockedGap : null, walls: B, btc120, past });
+    lockedAvg: lock?.n ? ptb + lock.lockedGap : null, walls: B, flow, past });
   if (!f) return null;
   const up = upChanceOf(sidesOf(model, m, 'pre')?.up); // the chance the panel's side boxes show
   // a wall shows after 5 columns (15 s): a book live for less cannot see one yet, so its walls reading is not live
   const wallsLive = B != null && spotLiveAt != null && Date.now() - spotLiveAt >= 15e3;
   // without the past-price file (the public copy) the past-charts reading is always level, and grades go on without it
-  gradeFinish(m, f, up, nowSec, wallsLive && btc120 != null && (past != null || !model.past) && nowSec - last.t <= 5);
+  gradeFinish(m, f, up, nowSec, wallsLive && flow?.secs >= FLOW_MIN && (past != null || !model.past) && nowSec - last.t <= 5);
   return {
     side: f.side, score: f.score, market: up == null ? null : f.side === 'up' ? up : r2(1 - up), rows: f.rows,
     record: { ...(model.finishRec?.[m.horizon] ?? { n: 0, right: null, market: null }), need: 30, at: m.horizon === '15m' ? '5 minutes left' : '2 minutes left' },

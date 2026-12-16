@@ -245,8 +245,9 @@ const signedStop = () => F.db.meta?.get('signedStop');
   assert.deepEqual([d1.book.cols.length, d1.book.add, d2.book.cols, d2.book.add.from], [Math.floor((d1.now - start + 180) / 3) + 1, null, null, d1.book.cols.length - 1], 'full, then incremental');
   assert.ok(d2.px.length > 100 && d2.px.every(([t, p]) => (t - start) % 2 === 0 && p > 44900), 'BTC every 2 s from start − 180 s');
   assert.equal(d2.bigSince, start + 106); // TRADE came up after the window started
-  assert.deepEqual(d2.finish.rows.map((r) => r[0]), ['Gap vs typical move', 'Walls in the way', 'Last 2 min', 'Past charts']);
+  assert.deepEqual(d2.finish.rows.map((r) => r[0]), ['Gap vs typical move', 'Walls in the way', 'Buyers vs sellers', 'Past charts']);
   assert.equal(d2.finish.rows[1][2], 'The order book is not connected.');
+  assert.equal(d2.finish.rows[2][2], 'The trade feed is not connected.');
   assert.deepEqual(d2.finish.record, { n: 0, right: null, market: null, need: 30, at: '2 minutes left' });
   // sigma (plan §10): the σ$ the Finish score uses, so its "typical move" is sigma·√(seconds left, effective)
   const typical = +d2.finish.rows[0][2].match(/about \$([\d,]+)/)[1].replace(',', '');
@@ -302,7 +303,7 @@ const signedStop = () => F.db.meta?.get('signedStop');
   F.key = false; F.settings = null;
   const s0 = F.sockets.length, own = () => venues().filter((x) => F.sockets.indexOf(x) >= s0); // this engine's exchange sockets
   e = await engine();
-  shift = (start + 150) * 1000 - realNow();
+  shift = (start + 115) * 1000 - realNow();
   const d4 = e.port('deck', url);
   await d4.say({ t: 'hello', v: 1, url, visible: true, open: true });
   await step(e);
@@ -316,7 +317,7 @@ const signedStop = () => F.db.meta?.get('signedStop');
   await step(e, 6);
   const g0 = decks(d4).at(-1);
   assert.deepEqual([g0.feeds.coinbase, g0.finish.rows[1][2], F.db.grades?.size ?? 0], ['live', 'No big orders sit between BTC and the price to beat.', 0]);
-  await step(e, 24); // through 120 s left, the book live for 29 s
+  await step(e, 59); // through 120 s left, the book live for 64 s (buyers vs sellers reads from a minute of trades)
   const row = F.db.grades.get(slug);
   assert.deepEqual([row.horizon, row.at, row.finish.live, row.upWon, typeof row.finish.marketUp], ['5m', start + 180, true, null, 'number']);
   await step(e, 10);

@@ -627,7 +627,7 @@
     const host = document.createElement('div');
     host.id = 'pmh-deck';
     let port = null, retry = 500, lastMsg = 0, dead = false, url = location.href, folded = false, open = false, push = null, booted = false, deckEth = false;
-    let rail = false, anchored = false, missAt = 0, seen = false, bootAt = Date.now(); // rail: the panel is collapsed to its 48px rail; seen: a market row was found since the page (or route) loaded
+    let rail = false, anchored = false, missAt = 0, seen = false, bootAt = Date.now(), wideAt = ''; // wideAt: the size (see layout) the deck last had full room at // rail: the panel is collapsed to its 48px rail; seen: a market row was found since the page (or route) loaded
     const timers = [];
     const alive = () => !dead && !!globalThis.chrome?.runtime?.id;
     const page = () => PAGE.exec(location.pathname);
@@ -669,12 +669,18 @@
       const f = m ? anchorOf(push) : null, a0 = f?.n ? f : null, a = a0?.room >= 320 ? a0 : null, eth = m?.[1] === 'eth' || deckEth;
       if (hold && m && !a0 && anchored && Date.now() - (missAt ||= Date.now()) < 2000) return void deck.setLabel(labelOf(m));
       missAt = 0;
+      // the panel's own dock rule (panel.js dock): a drawer when its 320px panel, or 48px rail, leaves the page under 1024px
+      const drawer = vw - (rail ? 48 : 320) < 1024, wide = !!a && !drawer && a.room >= MIN_W;
+      // Room only really shrinks when the window or the panel's dock margin changes (innerWidth ignores the scrollbar a
+      // site dialog hides). At an unchanged size a narrow reading is the ticket re-rendering during an order: keep the last
+      // placement, so the deck does not fold and reopen (2026-12-16)
+      const cs = getComputedStyle(document.documentElement), size = `${innerWidth} ${cs.marginLeft} ${cs.marginRight}`;
+      if (hold && m && a0 && anchored && !eth && !wide && size === wideAt) return void deck.setLabel(labelOf(m));
+      if (wide) wideAt = size;
       anchored = !!(m && a);
       watch(m, a);
       if (m && !a0 && !seen && Date.now() - bootAt < 4000) { host.style.cssText = 'all:initial;display:none'; return void push?.remove(); }
       seen ||= !!a0;
-      // the panel's own dock rule (panel.js dock): a drawer when its 320px panel, or 48px rail, leaves the page under 1024px
-      const drawer = vw - (rail ? 48 : 320) < 1024;
       const why = eth ? 'BTC windows only' : !a0 ? `No place found for the deck: ${f?.miss ?? ''}` : !a || drawer || a.room < MIN_W ? 'Needs a wider window' : '';
       // the page's own font for Classic's --font-sans, as the panel's host gets it
       const base = `all:initial;display:block;--font-page:${document.body ? getComputedStyle(document.body).fontFamily : ''}`;

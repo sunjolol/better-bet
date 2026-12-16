@@ -125,7 +125,7 @@ assert.ok(lib.at.every((i, c) => !c || i - lib.at[c - 1] >= 12) && lib.sg.every(
 // matches: the moment whose half-window before it is the query leads; one per 15 min episode; all finished before M
 const q = Array.from({ length: 15 }, (_, j) => (G[is - 6 * (j + 1)] - G[is]) / (lib.sg[cs] * Math.sqrt(450)));
 const late = LT0 + 5 * (is + 196) + 3000, ms = matches(lib, q, late, 30, 900);
-assert.equal(ms.length, 8); assert.equal(ms[0], cs);
+assert.equal(ms.length, 7); assert.equal(ms[0], cs);
 assert.ok(ms.every((c, k) => ms.every((d, j) => j === k || Math.abs(lib.at[c] - lib.at[d]) >= 180)), 'one per episode');
 assert.ok(ms.every((c) => LT0 + 5 * (lib.at[c] + 196) <= late), 'no look-ahead');
 assert.ok(matches(lib, q, LT0 + 5 * (is + 195), 30, 900).every((c) => lib.at[c] < is), 'the moment itself has not finished yet');
@@ -134,7 +134,7 @@ assert.ok(matches(lib, q, LT0 + 5 * (is + 195), 30, 900).every((c) => lib.at[c] 
 const qg = Array.from({ length: 202 }, (_, k) => { const t = START + 364 - 960 + 5 * k; return { t, px: 45125 + 2 * (G[is + (t - START - 364) / 5] - G[is]) }; });
 const pq = projectAt({ ...base, grid: qg, sig: 2 * lib.sg[cs], now: START + 400, lib });
 const gAt = (k) => 45125 + 2 * (G[is + k] - G[is]);
-assert.equal(pq.paths.length, 8); assert.equal(pq.paths[0].length, pq.center.length);
+assert.equal(pq.paths.length, 7); assert.equal(pq.paths[0].length, pq.center.length);
 for (const k of [0, 5, 10, 50, 80]) near(pq.paths[0][k], gAt(7 + (k * 6) / 5), 0.06);
 near(pq.paths[0].at(-1), gAt(107) + 2 * 0.2 * (G[is + 108] - G[is + 107]), 0.06); // the close, 501 s on: between two 5 s points
 const pq2 = projectAt({ ...base, grid: qg, sig: 2 * lib.sg[cs], now: START + 410, lib });
@@ -145,27 +145,34 @@ assert.deepEqual(pastCount({ paths: [[1, 5], [1, 3], [1, 4]] }, 4), { up: 2, n: 
 assert.deepEqual([pastCount({ paths: [] }, 4), pastCount(null, 4), pastCount({ paths: [[1, 5]] }, null)], [null, null, null]);
 
 // Finish score on known readings
-const fin = { btc: 45125, ptb: 45182, sig: 3.67, tau: 500, walls: 1.1e6, btc120: 45111, past: { up: 2, n: 8 } };
+const fin = { btc: 45125, ptb: 45182, sig: 3.67, tau: 500, walls: 1.1e6, flow: { buy: 1.3e6, sell: 0.9e6, secs: 119 }, past: { up: 2, n: 8 } };
 const fs = finishScore(fin);
 const v1 = 2 * Phi(zScore({ S: 45125, K: 45182, sigma: 3.67 / 45125, tau: 500 })) - 1;
-const v = [v1, -0.55, 14 / (3.67 * Math.sqrt(120)), -0.5];
+const v = [v1, -0.55, 0.4 / 2.2, -0.5];
 fs.v.forEach((x, i) => near(x, v[i], 1e-9));
 assert.deepEqual([fs.side, fs.score], ['down', Math.round(50 + 50 * Math.abs(v.reduce((s, x) => s + x, 0) / 4))]);
 assert.deepEqual(fs.rows, [
   ['Gap vs typical move', 'down', `BTC is $57 below the price to beat. A typical move in the time left is about $${Math.round(3.67 * Math.sqrt(effSeconds(500)))}.`],
   ['Walls in the way', 'down', '$1.1M of sell orders sit between BTC and the price to beat.'],
-  ['Last 2 min', 'up', 'BTC moved $14 up in the last 2 minutes.'],
+  ['Buyers vs sellers', 'up', '59% of the $2.2M of BTC traded in the last 2 minutes was bought at the asking price, so buyers are pushing.'],
   ['Past charts', 'down', '6 of 8 similar past charts finished Down.'],
 ]);
-const up = finishScore({ ...fin, btc: 45240, walls: null, btc120: 45240, past: { up: 7, n: 8 } });
+const up = finishScore({ ...fin, btc: 45240, walls: null, flow: null, past: { up: 7, n: 8 } });
 assert.deepEqual([up.side, up.rows[1], up.rows[2][1], up.rows[2][2], up.rows[3][1]],
-  ['up', ['Walls in the way', 'flat', 'The order book is not connected.'], 'flat', 'BTC is level with 2 minutes ago.', 'up']);
+  ['up', ['Walls in the way', 'flat', 'The order book is not connected.'], 'flat', 'The trade feed is not connected.', 'up']);
 assert.equal(finishScore({ ...fin, walls: 0 }).rows[1][2], 'No big orders sit between BTC and the price to beat.');
-assert.equal(finishScore({ ...fin, btc: 45182, walls: 0, btc120: 45182, past: { up: 4, n: 8 } }).score, 50); // all level
+assert.equal(finishScore({ ...fin, btc: 45182, walls: 0, flow: { buy: 1e6, sell: 1e6, secs: 120 }, past: { up: 4, n: 8 } }).score, 50); // all level
 assert.deepEqual(finishScore({ ...fin, past: { up: 4, n: 8 } }).rows[3], ['Past charts', 'flat', 'Similar past charts split 4 and 4.']);
 assert.deepEqual(finishScore({ ...fin, past: { up: 5, n: 8 } }).rows[3], ['Past charts', 'up', '5 of 8 similar past charts finished Up.']);
 assert.deepEqual(finishScore({ ...fin, past: null }).rows[3], ['Past charts', 'flat', 'No past charts yet.']);
 assert.equal(finishScore({ ...fin, walls: 999600 }).rows[1][2], '$1.0M of sell orders sit between BTC and the price to beat.');
+// buyers vs sellers: sellers ahead over a short span; a long span in minutes; a 55/45 split or closer is even; level under a minute
+const row3 = (flow) => { const f = finishScore({ ...fin, flow }); return [...f.rows[2].slice(1), f.v[2]]; };
+assert.deepEqual(row3({ buy: 2e5, sell: 6e5, secs: 62 }), ['down', '75% of the $800K of BTC traded in the last 60 seconds was sold at the bid, so sellers are pushing.', -0.5]);
+assert.deepEqual(row3({ buy: 1.05e6, sell: 0.95e6, secs: 120 }).slice(0, 2), ['flat', 'Buying and selling are about even: $2.0M of BTC traded in the last 2 minutes.']);
+assert.deepEqual(row3({ buy: 9e5, sell: 1e5, secs: 55 }), ['flat', 'Counting buyers and sellers: it needs a minute of trades after the deck opens.', 0]);
+assert.equal(row3({ buy: 5.3e6, sell: 4.1e6, secs: 478 })[1], '56% of the $9.4M of BTC traded in the last 8 minutes was bought at the asking price, so buyers are pushing.');
+assert.deepEqual(row3({ buy: 0, sell: 0, secs: 120 }), ['flat', 'No BTC traded in the last 2 minutes.', 0]);
 assert.equal(finishScore({ ...fin, sig: null }), null); // no σ$: no score rather than a made-up one
 assert.equal(finishScore({ ...fin, btc: NaN }), null);
 
