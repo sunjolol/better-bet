@@ -51,7 +51,7 @@ globalThis.chrome = { runtime: {
     return F.settings ?? {};
   },
 } };
-globalThis.Worker = class { constructor() { F.workers.push(this); } };
+globalThis.Worker = class { constructor() { F.workers.push(this); } postMessage() {} }; // the learn worker never answers here
 // every attempt is logged; it throws unless a test opens sockets (F.wsOpen), then the test drives onopen/onmessage itself
 globalThis.WebSocket = class {
   constructor(url) { Object.assign(this, { url, sent: [], readyState: 0 }); F.sockets.push(this); if (!F.wsOpen) throw new Error('no sockets in tests'); }

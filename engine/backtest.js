@@ -9,7 +9,9 @@
 //   rows   = L/60 − 1 entries; rows[i] is the snapshot i + 1 minutes after the start, so minutes left = rows.length − i
 //            (15m: 14 … 1, 5m: 4 … 1). Each is null (no odds that minute) or
 //            [upBid¢, upAsk¢, gap$ (raw BRTI one second before the snapshot − ptb, whole dollars; null if missing),
-//             stale (1 when bid and ask equal the minute before: a frozen print, never an entry)].
+//             stale (1 when bid and ask equal the minute before: a frozen print, never an entry), and from v 2 on the
+//             lights code, the gap line × 1000 and the past charts that finished Up (engine/history.js has the full row)].
+//   The dashboard merges in the windows the extension has watched since (engine/history.js asFile).
 //   Down's ask = 100 − upBid, Down's bid = 100 − upAsk. Odds are 1-minute samples, so quick touches inside a minute are missed.
 //
 // Rule (dashboard Strategy builder): { hz: '15m'|'5m', when: { minLeft: [A, B], maxGap: $, minFav: 0.70, price: [lo, hi] },

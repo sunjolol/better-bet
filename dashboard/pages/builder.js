@@ -8,6 +8,8 @@ import { s, fit } from '../charts.js';
 import { unpack, splitHeld, matchCounts, runRule, summary, luckCheck, barToBeat, ruleHash, luckTier } from '../../engine/backtest.js';
 import { withDefaults } from '../../lib/settings.js';
 import { DEV } from '../data.js';
+import { asFile } from '../../engine/history.js';
+import { getAll } from '../../engine/db.js';
 
 const { money, cents, pct, num, date, clock } = globalThis.fmt;
 const LAB_KEY = 'lab';
@@ -74,7 +76,8 @@ async function saveLab(patch) {
 }
 
 async function dataOf(hz) {
-  file ??= await fetch(url('data/lab-windows.json')).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+  // the bundled 60 days plus every window the extension has watched since (engine/history.js)
+  file ??= asFile(await fetch(url('data/lab-windows.json')).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }), DEV ? [] : await getAll('history').catch(() => []));
   return (sets[hz] ??= { ...splitHeld(unpack(file, hz).windows), ds: `${file.generated}|${hz}` });
 }
 const versionsOf = (hz) => (sets[hz] ? B.versions[sets[hz].ds] ?? [] : []);

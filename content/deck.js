@@ -17,6 +17,7 @@
   const dol = (v) => `$${Math.round(v).toLocaleString('en-US')}`;
   const px$ = (p) => Math.round(p).toLocaleString('en-US');
   const pc = (x) => `${Math.round(x * 100)}%`;
+  const c0 = (x) => F.cents(x, { dp: 0 }); // whole cents
   const VENUE = { coinbase: 'Coinbase', kraken: 'Kraken', both: 'Coinbase and Kraken' };
 
   // book geometry: heat | price axis | now, inside a 440×282 plot at 896 wide; the heat (HW = width − 548, 172–348 px)
@@ -55,8 +56,10 @@
     // clip: when watching began, for a wall already there then (its real start is unknown). Only walls still waiting
     // (b ≥ now) are drawn, so "to now" is always true; a closed window's walls run to the close.
     wall: (w, btc, ptb, clip, closed) => `${w.side === 'bid' ? 'Buy' : 'Sell'} wall · $${px$(w.p)}\n${usd(w.usd)} waiting${VENUE[w.venue] ? ` on ${VENUE[w.venue]}` : ''} ${ptb != null && (w.p - btc) * (w.p - ptb) < 0 ? 'between BTC and the price to beat' : w.p < btc ? 'below BTC' : 'above BTC'} ${clip != null ? `since watching began at ${F.clock(clip * 1000)}` : since(w.a)}. The bar runs from then to ${closed ? 'the close' : 'now'}.`,
-    finish: 'Reading\nThe four lines below, averaged into one number: 50 is even, 100 is all four pointing strongly the same way.',
-    gauge: (f) => `Reading: ${f.side === 'down' ? 'Down' : 'Up'} ${f.score}\n${f.market == null ? 'The needle is the reading. The market\'s odds are not available right now.' : `The needle is the reading; the tick is the market's ${pc(f.market)}.`}`,
+    finish: 'Reading\nThe chance each side wins: the market\'s odds, moved by the four lines below as much as each has mattered in past windows. It relearns after every window the extension watches.',
+    gauge: (f) => (f.score == null ? 'Reading\nIt starts from the market\'s odds, which are not available right now.'
+      : `Reading: ${f.side === 'down' ? 'Down' : 'Up'} ${f.score}%\nThe needle is the reading; the tick is the market's ${pc(f.market)}.${f.learned ? ` Learned from ${f.learned.windows.toLocaleString('en-US')} past windows${f.learned.live ? `, ${f.learned.live.toLocaleString('en-US')} of them watched by you` : ''}.` : ''}`),
+    value: (v) => `Worth vs cost\nAt the reading's chance, a ${v.side === 'up' ? 'Up' : 'Down'} share is worth ${c0(v.worth)}. Buying one now costs ${c0(v.cost)}: the ask plus the fee.`,
     record: (r) => (r.n >= r.need
       ? `Track record\nWith ${r.at}, in ${r.n} past windows, the reading picked the winner ${pc(r.right)} of the time. The market's favorite won ${pc(r.market)}.`
       : `Track record\nEach window is graded with ${r.at}. The record shows once ${r.need} windows are graded; ${r.n} so far.`),
@@ -117,6 +120,10 @@
   .score.up { color: var(--up-text); }
   .mk { display: flex; align-items: center; justify-content: center; gap: 6px; height: 18px; font: 600 12px/1 var(--font-sans); color: var(--dk-mk-hi); }
   .mk i { width: 3px; height: 12px; border-radius: 1px; background: var(--dk-mk); }
+  .val { text-align: center; height: 18px; font: 500 12px/18px var(--font-sans); color: var(--text-2); white-space: nowrap; cursor: help; }
+  .val b { font-weight: 600; color: var(--text-1); }
+  .val.gain b { color: var(--gain); }
+  .val.loss b { color: var(--loss); }
   .why { margin-top: 12px; border-top: 1px solid var(--dk-rule); }
   .why div { display: flex; align-items: center; gap: 6px; height: 27px; font-size: 12.5px; color: var(--text-2); border-bottom: 1px solid var(--dk-rule); cursor: help; }
   .why svg { flex: none; }
@@ -166,7 +173,7 @@
   [data-theme="instrument"] .ax, [data-theme="instrument"] .tax span { font-size: 11px; }
   [data-theme="instrument"] .ax.now { color: #0d1018; }
   [data-theme="instrument"] .score { font: 700 28px/30px var(--font-cond); letter-spacing: .03em; }
-  [data-theme="instrument"] .mk { font-family: var(--font-cond); letter-spacing: .05em; }
+  [data-theme="instrument"] .mk, [data-theme="instrument"] .val { font-family: var(--font-cond); letter-spacing: .05em; }
   [data-theme="instrument"] .mk i { box-shadow: 0 0 4px rgba(255,179,33,.7); }
   [data-theme="instrument"] .why div { border-bottom-color: rgba(255,255,255,.04); }
   [data-theme="instrument"] .rec { font-family: var(--font-cond); font-size: 12px; letter-spacing: .02em; }
@@ -341,22 +348,25 @@
     const ang = (p) => Math.PI * (1 - p), pt = (p, r) => [cx + r * Math.cos(ang(p)), cy - r * Math.sin(ang(p))];
     const xy = (p, r) => pt(p, r).map((v) => v.toFixed(1)).join(' ');
     const arc = (a, b, col) => `<path d="M${xy(a, R)}A${R} ${R} 0 0 1 ${xy(b, R)}" style="fill:none;stroke:${col};stroke-width:${SW}"/>`;
-    const up = f.side === 'up', sp = up ? f.score / 100 : 1 - f.score / 100, mp = f.market == null ? null : up ? f.market : 1 - f.market;
+    const up = f.side === 'up', sp = f.score == null ? null : up ? f.score / 100 : 1 - f.score / 100, mp = f.market == null ? null : up ? f.market : 1 - f.market;
     // end labels centred under the arc ends; the half letter-space nudge offsets the trailing space SVG counts in the width
     const end = (p, txt, col) => `<text x="${(pt(p, R)[0] + 0.44).toFixed(1)}" y="${cy + 18}" text-anchor="middle" style="font:600 11px var(--dk-cap);letter-spacing:.08em;fill:${col}">${txt}</text>`;
     const g = `<svg class="gauge" width="${W}" height="94" viewBox="0 0 ${W} 94"${tip(TIPS.gauge(f))}>`
       + `<path d="M${xy(0, R)}A${R} ${R} 0 0 1 ${xy(1, R)}" style="fill:none;stroke:var(--dk-track);stroke-width:${SW + 4}"/>`
       + arc(0.006, 0.394, 'var(--dk-down)') + arc(0.406, 0.594, 'var(--dk-mid)') + arc(0.606, 0.994, 'var(--dk-up)')
       + (mp == null ? '' : `<path d="M${xy(mp, R - SW / 2 - 3)}L${xy(mp, R + SW / 2 + 3)}" style="stroke:var(--dk-mk);stroke-width:3;stroke-linecap:round;filter:var(--dk-glow)"/>`)
-      + `<path d="M${cx} ${cy}L${xy(sp, R - 15)}" style="stroke:var(--dk-ink);stroke-width:3;stroke-linecap:round"/><circle cx="${cx}" cy="${cy}" r="5.5" style="fill:var(--dk-ink);stroke:var(--dk-ring);stroke-width:1.5"/>`
+      + (sp == null ? '' : `<path d="M${cx} ${cy}L${xy(sp, R - 15)}" style="stroke:var(--dk-ink);stroke-width:3;stroke-linecap:round"/>`) + `<circle cx="${cx}" cy="${cy}" r="5.5" style="fill:var(--dk-ink);stroke:var(--dk-ring);stroke-width:1.5"/>`
       + end(0, 'DOWN', 'var(--down-text)') + end(1, 'UP', 'var(--up-text)') + '</svg>';
     const rows = (f.rows || []).map(([l, dir, t]) => `<div${tip(`${l}\n${t}`)}>${arrow(dir)}<span>${esc(l)}</span></div>`).join('');
     const r = { n: 0, need: 30, at: 'the checkpoint', ...f.record };
     const rec = r.n >= r.need && r.right != null
       ? `Picked the winner <b>${pc(r.right)}</b><br>Market’s favorite won <b>${r.market == null ? F.DASH : pc(r.market)}</b>`
       : `Not enough windows yet<br>${r.n} of ${r.need} graded so far`;
-    return `${head}${g}<div class="score${up ? ' up' : ''}">${up ? 'UP' : 'DOWN'} ${f.score}</div>`
-      + `<div class="mk">${mp == null ? `Market: no odds right now` : `<i></i>Market: ${up ? 'Up' : 'Down'} ${pc(f.market)}`}</div>`
+    // worth vs cost: the side whose share the reading values furthest above its price, in whole cents
+    const v = f.value, vd = v && Math.round(v.worth * 100) - Math.round(v.cost * 100);
+    const val = !v ? '<div class="val"></div>' : `<div class="val ${vd > 0 ? 'gain' : vd < 0 ? 'loss' : ''}"${tip(TIPS.value(v))}>${v.side === 'up' ? 'Up' : 'Down'} worth <b>${c0(v.worth)}</b> · costs ${c0(v.cost)}</div>`;
+    return `${head}${g}<div class="score${up ? ' up' : ''}">${f.score == null ? F.DASH : `${up ? 'UP' : 'DOWN'} ${f.score}%`}</div>`
+      + `<div class="mk">${mp == null ? `Market: no odds right now` : `<i></i>Market: ${up ? 'Up' : 'Down'} ${pc(f.market)}`}</div>${val}`
       + `<div class="why">${rows}</div><div class="rec"${tip(TIPS.record(r))}>${rec}</div></div>`;
   }
 

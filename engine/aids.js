@@ -238,7 +238,7 @@ export function projectAt({ start, end, step, grid, sig, now, live = null, lib =
     paths = matches(lib, q, M, sp, L).map((c) => idx.map((k) => r1(a.px + (sig / sg[c]) * (Gi(at[c] + o + k / 5) - Gi(at[c] + o)))));
   }
   const band = (k) => (CONE[L] ?? 1.2816) * sb * Math.sqrt(k);
-  // settle: each line's average over the window's final 60 s (its points from end âˆ’ 60 on; in the final minute, all of
+  // settle: each line's average over the window's final 60 s (its points from end − 60 on; in the final minute, all of
   // them), as Polymarket settles on the 60 s average and not on the last price
   const tail = idx.flatMap((k, j) => (k >= N - 60 ? [j] : [])), settle = paths.map((l) => r1(tail.reduce((s, j) => s + l[j], 0) / tail.length));
   return { t0: a.t, end, step, center: idx.map(() => r2(a.px)), lo: idx.map((k) => r2(a.px - band(k))), hi: idx.map((k) => r2(a.px + band(k))), paths, settle };

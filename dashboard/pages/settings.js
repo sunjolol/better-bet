@@ -7,7 +7,6 @@ import { LIMITS, GUARD_MIN_VOLUME, THEMES, withDefaults, changeLimit, setLimitOn
 import { startTarget } from '../../engine/position.js';
 import { fee } from '../../lib/math.js';
 import { suggestLimits, DEFAULT_THETA } from '../../engine/stats.js';
-import { ruleResult } from '../../engine/baserates.js';
 import { get, getAll } from '../../engine/db.js';
 import { recSummary, exportRecording } from '../../engine/recorder.js';
 import { DEV, devFixture, download } from '../data.js';
@@ -569,14 +568,11 @@ function drawAudio() {
 
 // ----- value snipe card -----
 // Rules per window length (a 5m window never has 9 minutes left), a column switch each, the chime and the quiet switch.
-// Each number saves on change. "How these numbers did" is the base-rate hold result for the underdog (the side the user
-// buys when it fires) at the fee the engine measures.
-let rates = null;
+// Each number saves on change. "How these numbers did" is the engine's replay of the rule over the window history
+// (engine/history.js snipeFigures): the underdog bought where the rule first held, at the fee the engine measures.
 function drawValue() {
-  const s = withDefaults(P.ctx.settings), V = s.value, theta = P.ctx.state?.theta?.value ?? DEFAULT_THETA;
-  if (same(P.value, [V, s.alerts.value_buy, theta, !!rates])) return;
-  // ?dev pages are served outside the extension, so the plain path is the fallback
-  if (!rates) fetch(globalThis.chrome?.runtime?.getURL?.('data/base-rates.json') ?? 'data/base-rates.json').then((r) => r.json()).then((j) => j, () => ({})).then((j) => { rates = j; if (P.value.isConnected) drawValue(); });
+  const s = withDefaults(P.ctx.settings), V = s.value, theta = P.ctx.state?.theta?.value ?? DEFAULT_THETA, L = P.ctx.state?.learned;
+  if (same(P.value, [V, s.alerts.value_buy, theta, L?.snipes, L?.hist])) return;
   const save = (next, said) => P.ctx.saveSettings(next).then(() => showMsg(P.valueMsg, said, false, 'check'));
   const set = (hz, f, v, said) => {
     try { save(setValueRule(withDefaults(P.ctx.settings), hz, f, v), said); return true; } catch (e) { showMsg(P.valueMsg, e.message, true, 'caution'); return false; }
@@ -590,9 +586,10 @@ function drawValue() {
     return h('div', { class: V[hz].on ? '' : 'off' }, h('div', { class: `set-unit${pre ? ' has-pre' : ''}${post ? ' has-post' : ''}` }, pre ? h('span', { class: 'pre' }, pre) : null, el, post ? h('span', { class: 'post' }, post) : null));
   };
   const past = (hz) => {
-    const r = rates && ruleResult(rates, hz, V[hz], theta);
-    return h('div', { class: 'set-side num' }, !rates ? '…' : !r ? 'no history for these numbers' : `${r.ev < 0 ? '−' : '+'}${Math.abs(r.ev * 100).toFixed(1)}¢ a share after fees`);
+    const r = L?.snipes?.[hz]?.all;
+    return h('div', { class: 'set-side num' }, !r ? '…' : !r.n ? 'No past window matched' : `${r.mean < 0 ? '−' : '+'}${Math.abs(r.mean).toFixed(1)}¢ a share after fees, over ${r.n.toLocaleString('en-US')} snipes`);
   };
+  const seen = HZ.reduce((n, hz) => n + (L?.hist?.[hz]?.windows ?? 0), 0), mine = HZ.reduce((n, hz) => n + (L?.hist?.[hz]?.live ?? 0), 0);
   const nm = (t, hint) => h('div', { class: 'name' }, t, h('small', {}, hint));
   redraw(P.value,
     h('div', { class: 'set-limits', style: 'grid-template-columns:minmax(200px,1fr) 200px 200px' },
@@ -600,7 +597,7 @@ function drawValue() {
       nm('More than this left', 'Time left in the window'), ...HZ.map((hz) => inp(hz, 'minMins', '', 'min', 'time left')),
       nm('BTC within', 'Distance from the price to beat, above or below'), ...HZ.map((hz) => inp(hz, 'maxGap', '$', '', 'distance')),
       nm('Odds at least', 'The favorite\'s chance, as the panel shows it'), ...HZ.map((hz) => inp(hz, 'minOdds', '', '%', 'odds')),
-      nm('How these numbers did', `Past BTC windows: the underdog bought when the rule held and kept to the close, at your ${+(theta * 100).toFixed(2)}% fee rate; the distance rule is not in it`), ...HZ.map(past)),
+      nm('How these numbers did', `The underdog bought the first minute every rule held, kept to the close, at your ${+(theta * 100).toFixed(2)}% fee rate.${seen ? ` Over ${seen.toLocaleString('en-US')} past BTC windows${mine ? `, ${mine.toLocaleString('en-US')} of them watched by you` : ''}; it updates with every window you watch.` : ''}`), ...HZ.map(past)),
     h('div', { class: 'set-alerts', style: 'margin-top:var(--sp-5)' },
       nm('Value buy chime', 'When every rule holds, and again if it drops out and comes back (at most once a minute); desktop notification too when no panel is in view'),
       h('div', {}, toggle({ label: 'Value buy chime', hideLabel: true, checked: s.alerts.value_buy, onChange: (on) => save({ ...withDefaults(P.ctx.settings), alerts: { ...withDefaults(P.ctx.settings).alerts, value_buy: on } }, `Value buy chime is ${on ? 'on' : 'off'}.`) })),
@@ -614,9 +611,9 @@ function drawValue() {
 // Where a new position's target starts (settings.target): one mode, its own number, and a worked example at the fee the
 // engine measures, so the rule reads as a price.
 const TARGET_MODE_UI = [
-  { value: 'multiple', label: 'Multiple of your money', unit: ['', 'Ã—'], name: 'Multiple', hint: 'What you get back after every fee, as a multiple of what you put in' },
-  { value: 'price', label: 'Fixed price', unit: ['', 'Â¢'], name: 'Price', hint: 'The same price for every position' },
-  { value: 'profit', label: 'Profit a share', unit: ['+', 'Â¢'], name: 'Profit a share', hint: 'What each share makes after every fee' },
+  { value: 'multiple', label: 'Multiple of your money', unit: ['', '×'], name: 'Multiple', hint: 'What you get back after every fee, as a multiple of what you put in' },
+  { value: 'price', label: 'Fixed price', unit: ['', '¢'], name: 'Price', hint: 'The same price for every position' },
+  { value: 'profit', label: 'Profit a share', unit: ['+', '¢'], name: 'Profit a share', hint: 'What each share makes after every fee' },
   { value: 'none', label: 'None', name: '', hint: '' },
 ];
 function drawTarget() {
@@ -626,10 +623,10 @@ function drawTarget() {
     try { P.ctx.saveSettings(setTargetRule(withDefaults(P.ctx.settings), field, v)).then(() => showMsg(P.targetMsg, said, false, 'check')); return true; } catch (e) { showMsg(P.targetMsg, e.message, true, 'caution'); return false; }
   };
   const ui = TARGET_MODE_UI.find((m) => m.value === T.mode);
-  // example: 10 shares bought at 27Â¢ (the user's usual underdog price) with that buy's fee
+  // example: 10 shares bought at 27¢ (the user's usual underdog price) with that buy's fee
   const qty = 10, px = 0.27, f = qty * fee(px, theta), st = startTarget(T, { paid: qty * px + f, cash: -qty * px, fees: f, qty }, theta);
   const ex = !st ? 'With None, a position has no target until you press + on the panel.'
-    : `Example: 10 shares bought at 27Â¢ cost $${(qty * px + f).toFixed(2)} with the fee. The target starts at ${Math.round(st.px * 100)}Â¢.${st.note ? ` ${st.note}` : ''}`;
+    : `Example: 10 shares bought at 27¢ cost $${(qty * px + f).toFixed(2)} with the fee. The target starts at ${Math.round(st.px * 100)}¢.${st.note ? ` ${st.note}` : ''}`;
   let field = null;
   if (ui.unit) {
     const k = T.mode, r = TARGET_RULES[k], el = h('input', { class: 'set-in num', type: 'number', inputmode: 'decimal', step: r.dp ? 0.1 : 1, min: r.min, max: r.max, value: String(T[k]), 'aria-label': ui.name });

@@ -12,7 +12,7 @@ import { fee } from '../lib/math.js';
 import { withDefaults, setValueRule } from '../lib/settings.js';
 import * as S from '../engine/stats.js';
 import * as P from '../engine/position.js';
-import { lookup, grid, ruleResult } from '../engine/baserates.js';
+import { lookup, grid } from '../engine/baserates.js';
 import * as G from '../engine/guardrails.js';
 import * as A from '../engine/alerts.js';
 import * as ST from '../engine/state.js';
@@ -124,15 +124,15 @@ const ids = (fired) => fired.map((f) => `${f.ruleId}/${f.tier}`);
   const [z] = buildBets(trade({ start: S0, entry: 0.5 }).fills, []);
   const toneAt = (bid) => P.positionOf(z, book(bid, 0.6), 0, { bookLive: true }).tone;
   assert.equal(toneAt(0.505), 'gain'); assert.equal(toneAt(0.5049), 'zero'); assert.equal(toneAt(0.4951), 'zero'); assert.equal(toneAt(0.495), 'loss');
-  // where the target starts: 10 shares at 27Â¢ with the fee at Î˜ 0.11 (paid $2.92); every goal is met after the sale's fee
+  // where the target starts: 10 shares at 27¢ with the fee at Θ 0.11 (paid $2.92); every goal is met after the sale's fee
   const st = (rule, px = 0.27, th = 0.11) => { const f = 10 * fee(px, th); return P.startTarget(rule, { paid: 10 * px + f, cash: -10 * px, fees: f, qty: 10 }, th); };
   const netAt = (x, px = 0.27, th = 0.11) => -10 * px + 10 * (x - fee(x, th)) - 10 * fee(px, th);
   assert.deepEqual(st({ mode: 'multiple', multiple: 2 }), { px: 0.61, note: null }); assert.ok(netAt(0.61) >= 10 * 0.27 + 10 * fee(0.27, 0.11) && netAt(0.6) < 10 * 0.27 + 10 * fee(0.27, 0.11));
   assert.equal(st({ mode: 'multiple', multiple: 3 }).px, 0.89);
-  assert.equal(st({ mode: 'profit', profit: 10 }).px, 0.42); assert.ok(netAt(0.42) >= 1 && netAt(0.41) < 1); // +10Â¢ a share after fees
+  assert.equal(st({ mode: 'profit', profit: 10 }).px, 0.42); assert.ok(netAt(0.42) >= 1 && netAt(0.41) < 1); // +10¢ a share after fees
   assert.deepEqual(st({ mode: 'price', price: 50 }), { px: 0.5, note: null }); assert.equal(st({ mode: 'none' }), null);
-  const far = st({ mode: 'multiple', multiple: 2 }, 0.6); assert.equal(far.px, 0.99); assert.match(far.note, /^2Ã— your money needs more than a share can sell for/); // 2Ã— on 60Â¢ is past $1
-  assert.equal(st(null).px, 0.61); // no rule: the default, 2Ã—
+  const far = st({ mode: 'multiple', multiple: 2 }, 0.6); assert.equal(far.px, 0.99); assert.match(far.note, /^2× your money needs more than a share can sell for/); // 2× on 60¢ is past $1
+  assert.equal(st(null).px, 0.61); // no rule: the default, 2×
   const none = P.positionOf(hb, book(0.58, 0.59), TH, { bookLive: true, targetRule: { mode: 'none' } }).target;
   assert.deepEqual([none.px, none.hit, none.net], [null, false, null]);
   assert.equal(P.positionOf(hb, book(0.58, 0.59), TH, { bookLive: true, targetPx: 0.45, targetRule: { mode: 'none' } }).target.px, 0.45); // a moved target wins
@@ -849,7 +849,7 @@ const ids = (fired) => fired.map((f) => `${f.ruleId}/${f.tier}`);
   // the dashboard state has exactly the G4 keys
   const dashPath = path.join(HERE, '../dev/dashboard-fixture.json');
   const ds = ST.buildDashState(fixtureModel('holding'));
-  assert.deepEqual(Object.keys(ds), ['v', 'now', 'key', 'feeds', 'verdict', 'bars', 'stop', 'brk', 'cooldown', 'today', 'session', 'theta', 'open', 'panelVisible', 'balance', 'gatewayPaused', 'clockOffsetMs', 'audioBlocked', 'dataVersion', 'rec']);
+  assert.deepEqual(Object.keys(ds), ['v', 'now', 'key', 'feeds', 'verdict', 'bars', 'stop', 'brk', 'cooldown', 'today', 'session', 'theta', 'open', 'panelVisible', 'balance', 'gatewayPaused', 'clockOffsetMs', 'audioBlocked', 'dataVersion', 'rec', 'learned']);
   assert.equal(ds.open.length, 1); assert.equal(ds.open[0].status, 'open'); assert.equal(ds.panelVisible, true);
   if (fs.existsSync(dashPath)) assert.deepEqual(Object.keys(ds).sort(), Object.keys(JSON.parse(fs.readFileSync(dashPath, 'utf8')).state).sort());
   console.log('state ok');
@@ -1044,12 +1044,6 @@ function fixtureStates() {
   for (const [hz, k, val] of [['15m', 'minMins', 15], ['5m', 'minMins', 5], ['15m', 'maxGap', ''], ['15m', 'minOdds', 50], ['15m', 'minOdds', 'x']]) {
     assert.throws(() => setValueRule({}, hz, k, val), /^Error: Enter a whole number from/, `${hz} ${k} ${val}`);
   }
-  // how a rule did for the underdog: cells at ≥ minMins whose bucket starts below 100 − the odds line, the fee moved to theta
-  const R = { theta: 0.11, '15m': { cells: [{ minLeft: 9, askLo: 0.3, n: 100, evHold: -0.04 }, { minLeft: 8, askLo: 0.25, n: 100, evHold: 0.5 }, { minLeft: 10, askLo: 0.35, n: 100, evHold: 0.5 }, { minLeft: 12, askLo: 0.2, n: 300, evHold: 0 }] } };
-  const rr = ruleResult(R, '15m', { minMins: 9, minOdds: 67 }, 0.0695);
-  assert.equal(rr.n, 400); near(rr.ev, (100 * (-0.04 + 0.0405 * 0.325 * 0.675) + 300 * (0.0405 * 0.225 * 0.775)) / 400);
-  assert.equal(ruleResult(R, '15m', { minMins: 9, minOdds: 70 }, 0.0695).n, 300); // 30–35¢ is above a 30¢ underdog
-  assert.equal(ruleResult(R, '15m', { minMins: 13, minOdds: 67 }, 0.0695), null);
   console.log('value ok');
 }
 

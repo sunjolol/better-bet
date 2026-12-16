@@ -17,11 +17,13 @@ import { positionOf } from './position.js';
 import { initialGuard, evaluate, applyAction } from './guardrails.js';
 import * as alerts from './alerts.js';
 import { marketFor, watchOf, isView, hasAids, buildPanelState, buildDashState, sidesOf, upChanceOf, valueFor, ptbOf, phaseOf, lockInOf, finishRecord } from './state.js';
-import { gridOf, minutePoints, sigUsd, wavesAt, projectAt, pastLibrary, pastCount, finishScore, FLOW_MIN } from './aids.js';
+import { gridOf, minutePoints, sigUsd, wavesAt, projectAt, pastLibrary, pastCount, finishScore, FLOW_MIN, LINES } from './aids.js';
+import { readingChance } from './history.js';
+import { fee } from '../lib/math.js';
 import { createSpotFeeds } from './spot.js';
 import { createBigTrades, LEAD, ROW, BAND_ROWS } from './book.js';
 import { createCandles } from './candles.js';
-import { lightsOf } from '../lib/lights.js';
+import { lightsOf, lightCode } from '../lib/lights.js';
 
 const fmt = globalThis.fmt;
 const DASHBOARD = chrome.runtime.getURL('dashboard.html');
@@ -43,6 +45,8 @@ const model = {
   lightUp: null, // value-snipe lights, Up terms (lib/lights.js upSignals)
   aids: {}, aidRecords: null, past: null, // Waves and Project per BTC slug (updateAids); their shipped records (data/aid-records.json); Project's past BTC (aids.js pastLibrary)
   finishRec: null, // the Finish score's live record per window length (state.js finishRecord over the grades store)
+  // what engine/learn.js last worked out from the window history: { fits, snipes, hist, at } (rates go to model.rates)
+  learned: null,
 };
 
 let signer = null;
@@ -68,7 +72,7 @@ function rebuildBets() {
 
 function setResult(slug, row) {
   model.results[slug] = row;
-  completeGrade(slug, row.upWon);
+  completeGrade(slug, row.upWon); completeHistory(slug, row.upWon);
   db.put('results', { slug, ...row, ts: engineNow() }).catch(report('results'));
   if (model.bets.some((b) => b.slug === slug)) rebuildBets(); // a window with no bet changes nothing the dashboard shows
 }
@@ -105,7 +109,7 @@ const poller = createFillsPoller({
       const row = { closeAvg: null, ptb: null, ...model.results[r.slug], upWon: r.upWon, official: true };
       model.results[r.slug] = row;
       db.put('results', { slug: r.slug, ...row, ts: r.ts }).catch(report('results'));
-      completeGrade(r.slug, r.upWon);
+      completeGrade(r.slug, r.upWon); completeHistory(r.slug, r.upWon);
     }
     rebuildBets();
   },
@@ -376,16 +380,25 @@ function finishOf(m, ptb, walls, nowSec) {
   // BTC is that far ahead), never under FLOW_MIN (aids.js); the book keeps 20 minutes of trades (book.js KEEP), more than any 15m window
   const lockedAvg = lock?.n ? ptb + lock.lockedGap : null, past = pastCount(model.aids[m.slug]?.project, ptb, lockedAvg);
   const flow = st.coinbase === 'live' || st.kraken === 'live' ? spot.flow(sec, Math.max(FLOW_MIN, Math.ceil(m.end - nowSec))) : null;
-  const f = finishScore({ btc: last.px, ptb, sig: sigUsd(ix.sigma, last.px, model.rates?.volByHour, nowSec), tau: Math.ceil(m.end - nowSec),
+  const f0 = finishScore({ btc: last.px, ptb, sig: sigUsd(ix.sigma, last.px, model.rates?.volByHour, nowSec), tau: Math.ceil(m.end - nowSec),
     lockedAvg, walls: B, flow, past });
-  if (!f) return null;
-  const up = upChanceOf(sidesOf(model, m, 'pre')?.up); // the chance the panel's side boxes show
+  if (!f0) return null;
+  const sd = sidesOf(model, m, 'pre'), up = upChanceOf(sd?.up); // the chance the panel's side boxes show
   // a wall shows after 5 columns (15 s): a book live for less cannot see one yet, so its walls reading is not live
   const wallsLive = B != null && spotLiveAt != null && Date.now() - spotLiveAt >= 15e3;
+  lineMemo[m.slug] = { sec, v1: f0.v[0], v2: wallsLive ? f0.v[1] : null, v3: flow?.secs >= FLOW_MIN ? f0.v[2] : null, past: past?.n === LINES ? past.up : null };
+  // the needle is a chance: the market's odds moved by each line as much as it has mattered in the history (history.js);
+  // before the first fit every weight is 0, so it sits on the market. No odds, no chance.
+  const P = readingChance(model.learned?.fits?.[m.horizon] ?? { w: [0, 0, 0, 0], b: 0 }, up, f0.v);
+  const f = { ...f0, chance: P, side: P == null ? f0.side : P >= 0.5 ? 'up' : 'down', score: P == null ? null : Math.round(100 * Math.max(P, 1 - P)) };
+  // value: what the chance says a share is worth against its ask plus the taker fee, for the side that comes out better
+  const val = P == null ? null : ['up', 'down'].map((s) => { const a = sd?.[s]?.ask, worth = s === 'up' ? P : 1 - P; return a == null ? null : { side: s, worth, cost: a + fee(a, model.theta.value) }; })
+    .filter(Boolean).sort((a, b) => b.worth - b.cost - (a.worth - a.cost))[0] ?? null;
   // without the past-price file (the public copy) the past-charts reading is always level, and grades go on without it
-  gradeFinish(m, f, up, nowSec, wallsLive && flow?.secs >= FLOW_MIN && (past != null || !model.past) && nowSec - last.t <= 5);
+  if (P != null) gradeFinish(m, f, up, nowSec, wallsLive && flow?.secs >= FLOW_MIN && (past != null || !model.past) && nowSec - last.t <= 5);
   return {
-    side: f.side, score: f.score, market: up == null ? null : f.side === 'up' ? up : r2(1 - up), rows: f.rows,
+    side: f.side, score: f.score, market: up == null ? null : f.side === 'up' ? up : r2(1 - up), rows: f.rows, value: val,
+    learned: model.learned?.hist?.[m.horizon] ?? null,
     record: { ...(model.finishRec?.[m.horizon] ?? { n: 0, right: null, market: null }), need: 30, at: m.horizon === '15m' ? '5 minutes left' : '2 minutes left' },
   };
 }
@@ -504,7 +517,7 @@ function moveTarget(slug, step) {
   // with no default target ('none'), the first press starts from the price you would sell at now, else from break-even
   const cur = model.targets[slug] ?? pos?.target?.px ?? (pos ? (pos.bid ?? pos.exitBE ?? 0.5) - step * 0.01 : null);
   if (cur == null) return;
-  model.targets[slug] = Math.min(0.99, Math.max(0.01, Math.round((cur + step * 0.01) * 100) / 100)); // prices tick 1Â¢ to 99Â¢
+  model.targets[slug] = Math.min(0.99, Math.max(0.01, Math.round((cur + step * 0.01) * 100) / 100)); // prices tick 1¢ to 99¢
   db.put('meta', { k: 'targets', v: model.targets }).catch(report('targets'));
 }
 
@@ -594,6 +607,70 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 
 // ---------- value-snipe log (never shown: exported with the journal JSON for forward-testing the lights) ----------
 const candles = createCandles();
+// ---------- window history (engine/history.js) ----------
+// One row a minute for every BTC window a panel or deck shows, on the first tick of each minute: what the bundled history
+// holds, plus the walls and trade flow lines, which only a watching engine sees. Live rows come from the live book, so
+// they are never frozen prints (stale 0).
+const hist = new Map(); // slug -> {slug, hz, start, ptb, upWon, rows}: this session's windows and those still waiting for a result
+const lineMemo = {}; // slug -> {sec, v1, v2, v3, past}: finishOf's lines this second (an open deck adds the walls and flow)
+let histVersion = 0; // windows that got their result since boot: the fit is redone when this moves
+const k1000 = (x) => (x == null ? null : Math.round(x * 1000));
+function logHistory(ms, nowSec) {
+  const sec = Math.floor(nowSec), ix = model.index.btc, last = ix?.samples?.at(-1);
+  for (const m of ms) {
+    if (m.asset !== 'btc' || (m.horizon !== '5m' && m.horizon !== '15m')) continue;
+    const M = (m.end - m.start) / 60 - 1, k = Math.floor((sec - m.start) / 60); // row k − 1 is k minutes after the start
+    // a BTC price older than the slowest index poll (5 s, engine tick) means the index has stopped
+    if (k < 1 || k > M || !last || sec - last.t > 5 || hist.get(m.slug)?.rows[k - 1]) continue;
+    const { ptb, projected } = ptbOf(ix, m, 'live', nowSec), sd = sidesOf(model, m, 'pre')?.up;
+    if (ptb == null || projected || sd?.source !== 'ws' || sd.bid == null || sd.ask == null) continue;
+    const lm = lineMemo[m.slug]?.sec === sec ? lineMemo[m.slug] : null;
+    let v1 = lm?.v1 ?? null, past = lm?.past ?? null;
+    if (!lm) { // no deck open: the gap line and the past charts as finishOf would read them
+      const f = finishScore({ btc: last.px, ptb, sig: sigUsd(ix.sigma, last.px, model.rates?.volByHour, nowSec), tau: Math.ceil(m.end - nowSec) });
+      const c = pastCount(model.aids[m.slug]?.project, ptb);
+      v1 = f ? f.v[0] : null; past = c?.n === LINES ? c.up : null;
+    }
+    let w = hist.get(m.slug);
+    if (!w) {
+      hist.set(m.slug, (w = { slug: m.slug, hz: m.horizon, start: m.start, ptb: r2(ptb), upWon: model.results[m.slug]?.upWon ?? null, rows: Array(M).fill(null) }));
+      if (w.upWon == null) resultMarkets.push(m);
+    }
+    w.rows[k - 1] = [Math.round(sd.bid * 100), Math.round(sd.ask * 100), Math.round(last.px - ptb), 0, model.lightUp ? lightCode(model.lightUp) : null, k1000(v1), past, k1000(lm?.v2), k1000(lm?.v3)];
+    db.put('history', w).catch(report('history'));
+  }
+}
+function completeHistory(slug, upWon) {
+  const w = hist.get(slug);
+  if (!w || w.upWon != null || upWon == null) return;
+  w.upWon = upWon ? 1 : 0;
+  db.put('history', w).then(() => { histVersion++; }, report('history'));
+  hist.delete(slug); // the worker reads finished windows from the store
+}
+
+// Relearns in engine/learn.js when a watched window gets its result (the fit too), or the value-snipe rules or the fee
+// rate change (the snipe figures and base rates only). One job at a time; a change during a job runs one more after it.
+let learnWorker = null, learning = false, learnedKey = null, fitVersion = -1;
+function learnStep() {
+  const key = JSON.stringify([model.settings.value, model.theta.value, histVersion]);
+  if (learning || key === learnedKey || typeof Worker === 'undefined') return; // no Worker: the Node tests
+  const fits = fitVersion !== histVersion || !model.learned?.fits, v = histVersion;
+  learning = true;
+  learnWorker ??= new Worker(new URL('./learn.js', import.meta.url), { type: 'module' });
+  learnWorker.onmessage = ({ data }) => {
+    learning = false; learnedKey = key;
+    if (!data.ok) return report('learn')(data.error);
+    const out = data.out, prev = model.learned;
+    if (fits) fitVersion = v;
+    model.learned = { fits: out.fits ?? prev?.fits ?? null, snipes: out.snipes, hist: out.hist, at: Date.now() };
+    model.rates = { ...out.rates, volByHour: model.rates?.volByHour ?? out.rates.volByHour };
+    model.dataVersion++;
+    db.put('meta', [{ k: 'learned', v: model.learned }, { k: 'baseRates', v: model.rates }]).catch(report('learned'));
+  };
+  learnWorker.onerror = (e) => { learning = false; learnedKey = key; report('learn')(e.message); };
+  try { learnWorker.postMessage({ rules: model.settings.value, theta: model.theta.value, volByHour: model.rates?.volByHour ?? null, fits }); }
+  catch (e) { learning = false; learnedKey = key; report('learn')(e); } // the last figures stay; the next change tries again
+}
 const snipes = new Set(); // slugs already logged; one row per window, at its first value buy on the live book
 let resultMarkets = []; // this session's logged snipes and graded Finish scores, so their result gets fetched after the page moves on
 function logSnipes(panels, nowSec) {
@@ -712,12 +789,14 @@ function tick() {
     }
     pushDecks(nowSec);
   }
-  const V = model.settings.value;
-  if (panels.length && watch.assets.includes('btc') && (V['5m'].on || V['15m'].on)) {
+  // the lights run whenever a BTC panel shows (Coinbase's public candles, never Polymarket): the history records them
+  // with every window, whether or not a value snipe is on
+  if (panels.length && watch.assets.includes('btc')) {
     candles.tick(model.now).catch(report('candles'));
     model.lightUp = candles.signals(model.now);
     if (newSecond) logSnipes(panels, nowSec);
   }
+  if (newSecond) { logHistory(new Map(shown.map(([, m]) => [m.slug, m])).values(), nowSec); learnStep(); }
   if (every('sigma', 60e3)) for (const a of watch.assets) updateSigma(a, second);
   if (every('prune', 60e3)) prune(new Set(watch.slugs), nowSec);
 }
@@ -762,7 +841,7 @@ async function loadSettings() {
 }
 
 async function boot() {
-  const [settings, rates, fills, resolutions, results, guardRow, targetsRow, s, signedStop, recMeta, recWarned, snipeRows, fillsV, gradeRows, aidRecords, pastBin] = await Promise.all([
+  const [settings, rates, fills, resolutions, results, guardRow, targetsRow, s, signedStop, recMeta, recWarned, snipeRows, fillsV, gradeRows, aidRecords, pastBin, learnedRow, ratesRow, histRows] = await Promise.all([
     loadSettings(),
     fetch(new URL('../data/base-rates.json', import.meta.url)).then((r) => r.json()),
     db.getAll('fills'), db.getAll('resolutions'), db.getAll('results'), db.get('meta', 'guard'), db.get('meta', 'targets'), loadSigner(engineNow),
@@ -772,12 +851,16 @@ async function boot() {
     fetch(chrome.runtime.getURL('data/aid-records.json')).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     // Project's past BTC prices (research/past_btc.mjs): a local file, absent from the public copy, which then draws no lines
     fetch(chrome.runtime.getURL('data/past-btc.bin')).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null),
+    // the last fit and base rates the history gave, so the needle and Share value use them before this session relearns
+    db.get('meta', 'learned'), db.get('meta', 'baseRates'),
+    db.getAll('history', { index: 'start', range: globalThis.IDBKeyRange?.lowerBound(Math.floor(Date.now() / 1000) - DAY_S) }), // a day back, as the grades
   ]);
   recorder.boot(recMeta?.v ?? null); // the engine gap from the last flush to now
   recWarnedAt = recWarned?.v ?? null;
   for (const r of snipeRows) snipes.add(r.slug);
   const nowSec = Date.now() / 1000, keep = new Set([...fills.map((f) => f.slug), ...snipes]);
-  Object.assign(model, { settings: withDefaults(settings), rates, fills, resolutions });
+  Object.assign(model, { settings: withDefaults(settings), rates: ratesRow?.v ? { ...ratesRow.v, volByHour: rates.volByHour } : rates, fills, resolutions, learned: learnedRow?.v ?? null });
+  for (const w of histRows) if (w.upWon == null) hist.set(w.slug, w);
   model.results = Object.fromEntries(results.filter((r) => !staleResult(r, keep, Date.now()))
     .map(({ slug, upWon, closeAvg, ptb, official }) => [slug, { upWon, closeAvg, ptb, official }]));
   model.guard = guardRow?.v ?? initialGuard(fmt.dayKey(Date.now()));
@@ -786,10 +869,11 @@ async function boot() {
   for (const g of gradeRows) grades.set(g.slug, g);
   model.finishRec = finishRecord(gradeRows);
   for (const g of gradeRows) completeGrade(g.slug, model.results[g.slug]?.upWon); // a result that came in while the engine was down
+  for (const w of [...hist.values()]) completeHistory(w.slug, model.results[w.slug]?.upWon);
   // a grade whose result was still out at the restart (up to a day old): within 10 min of its close the 1 s index gets it, as
   // for this session's grades; an older one gets one official-settlement try each, one at a time
   const late = [];
-  for (const g of gradeRows) {
+  for (const g of [...gradeRows, ...[...hist.values()].filter((w) => !grades.has(w.slug))]) {
     const m = g.upWon == null && parseMarket(g.slug);
     if (!m || m.end <= nowSec - DAY_S) continue;
     if (nowSec < m.end + 600) resultMarkets.push(m); else late.push(m.slug);

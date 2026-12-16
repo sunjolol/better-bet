@@ -26,7 +26,7 @@
     bid: 'Bid\nThe highest price a buyer is waiting at; selling now gets this, minus a fee. A limit buy here pays no fee but fills only if someone sells to you, maybe never.',
     pnl: 'Sell-now result\nWhat you\'d make or lose selling every share right now, after all fees.',
     outcome: 'Held to the close\nYou end with one of these amounts, after fees; "pays" is your cash back, $1 a share. Each % is the market\'s chance of that side winning.',
-    target: 'Sell target\nA price to watch; nothing is ordered. It starts where Settings says (2Ã— your money after fees unless you change it). The % is the best-case chance you can sell there before the close.',
+    target: 'Sell target\nA price to watch; nothing is ordered. It starts where Settings says (2× your money after fees unless you change it). The % is the best-case chance you can sell there before the close.',
     log: 'Results log\nThis market\'s last 10 windows, newest first: profit, loss, still open or no bet, after fees. The ringed box is this window.',
     feeds: 'Data feeds\nLive means all data is fresh. Otherwise each late feed is listed with its age, or offline: BTC price, share prices or your trades.',
     flag: 'Bet tags\nfast: placed within your re-entry window (Settings) after a loss. revenge: also at least 1.5× the stake of the bet that lost. break: placed during a break.',

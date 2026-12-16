@@ -42,17 +42,3 @@ export function grid(rates, horizon) {
   };
   return { rows, cols, cell };
 }
-
-// How a value-snipe rule did for the side the user buys when it fires, the UNDERDOG: the n-weighted hold result per
-// contract over the cells it allows (at least minMins left, price below 100 − the odds line), with the fee moved from the
-// file's rate to theta at each bucket's middle price.
-// shortcut: 5¢ buckets starting below the line count whole and the BTC distance rule is left out (the file has no gap):
-// at 10 min / 70% this reads −2.1¢ against −1.4¢ with the $100 rule (research/exit_lab.py); filter per window from the
-// recorder data if this line ever drives a decision. -> { ev, n } | null
-export function ruleResult(rates, horizon, { minMins, minOdds }, theta) {
-  const hi = 1 - minOdds / 100, cells = (rates?.[horizon]?.cells ?? []).filter((c) => c.minLeft >= minMins && c.askLo + 1e-9 < hi);
-  const n = cells.reduce((s, c) => s + c.n, 0);
-  if (!n) return null;
-  const ev = cells.reduce((s, c) => { const p = c.askLo + 0.025; return s + c.n * (c.evHold + (rates.theta - theta) * p * (1 - p)); }, 0) / n;
-  return { ev, n };
-}

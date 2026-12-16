@@ -183,7 +183,7 @@ for (const f of Object.keys(DEFAULT_SETTINGS.limits)) {
   const on = setLimitOn(off.settings, f, true, t + 2);
   assert.equal(activeLimits(on.settings)[f], base.limits[f]); assert.equal(on.settings.off[f], false); assert.equal(on.event.detail.step, 'on');
 }
-// sell target rule: 2Ã— by default; each mode keeps its number; bad values are refused or fall back
+// sell target rule: 2× by default; each mode keeps its number; bad values are refused or fall back
 assert.deepEqual(s0.target, { mode: 'multiple', multiple: 2, price: 50, profit: 10 });
 assert.deepEqual(setTargetRule(setTargetRule(s0, 'mode', 'price'), 'price', 61).target, { mode: 'price', multiple: 2, price: 61, profit: 10 });
 assert.equal(setTargetRule(s0, 'multiple', '2.555').target.multiple, 2.56);

@@ -212,13 +212,13 @@ function synth(seed, n = 400) {
 {
   const f = path.join(HERE, '../data/lab-windows.json');
   if (fs.existsSync(f)) {
-    assert.ok(fs.statSync(f).size <= 2e6, 'lab-windows.json over 2 MB');
+    assert.ok(fs.statSync(f).size <= 4.5e6, 'lab-windows.json over 4.5 MB'); // research/lab_windows.mjs: the size past-btc.bin already is
     const file = JSON.parse(fs.readFileSync(f, 'utf8'));
     for (const [hz, M] of [['15m', 14], ['5m', 4]]) {
       const d = B.unpack(file, hz);
       assert.equal(d.windows.length, file[hz].n);
       assert.ok(d.windows.every((w, i) => w.rows.length === M && (w.upWon === 0 || w.upWon === 1) && (!i || d.windows[i - 1].start < w.start)), hz);
-      assert.ok(d.windows.every((w) => w.rows.every((r) => r === null || (r.length === 4 && r[0] >= 1 && r[0] <= r[1] && r[1] <= 99))), `${hz} rows`);
+      assert.ok(d.windows.every((w) => w.rows.every((r) => r === null || (r.length === 7 && r[0] >= 1 && r[0] <= r[1] && r[1] <= 99))), `${hz} rows`);
     }
   }
 }

@@ -7,6 +7,7 @@
 // 5+ completed bets get a corner dot.
 import { h, card, segmented, dayNoon, heat } from '../ui.js';
 import { grid } from '../../engine/baserates.js';
+import { get } from '../../engine/db.js';
 import { mountBuilder } from './builder.js';
 
 const { cents, pct, num, date } = globalThis.fmt;
@@ -157,7 +158,8 @@ async function mountBase(root, ctx) {
     card({ title: 'This square', span: 4, body: els.cell, cls: 'lab-side', tip: 'This square\nThe square you clicked: how often it won, the result a share after fees, how sure that is, and how high the bid later went.' }),
   );
   try {
-    rates ??= await (await fetch(globalThis.chrome?.runtime?.getURL?.('data/base-rates.json') ?? 'data/base-rates.json')).json(); // ?dev: served outside the extension
+    // the engine's rates from the window history (engine/history.js baseRatesOf), else the shipped file (?dev: served outside the extension)
+    rates ??= (await get('meta', 'baseRates').catch(() => null))?.v ?? await (await fetch(globalThis.chrome?.runtime?.getURL?.('data/base-rates.json') ?? 'data/base-rates.json')).json();
   } catch {
     els.grid.replaceChildren(h('div', { class: 'lab-note' }, 'Could not read data/base-rates.json.'));
     return;

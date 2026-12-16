@@ -248,7 +248,7 @@ export function valueFor(model, market, feeds = feedsOf(model, market)) {
     side, odds, minOdds, heat: odds == null ? 0 : Math.max(0, Math.min(1, (odds - 0.5) / (minOdds - 0.5))),
     secsLeft, minSecs: R.minMins * 60, timeOk, gap, maxGap: R.maxGap, rangeOk,
     hit: timeOk && rangeOk === true && odds != null && odds >= minOdds, quiet,
-    lights: model.lightUp ? lightsOf(model.lightUp, (mine ?? (side === 'up' ? 'down' : 'up')) === 'up' ? 1 : -1, mine != null) : null,
+    lights: model.lightUp ? lightsOf(model.lightUp, (mine ?? (side === 'up' ? 'down' : 'up')) === 'up' ? 1 : -1, mine != null, model.learned?.snipes?.[market.horizon] ?? null) : null,
   };
 }
 
@@ -362,6 +362,8 @@ export function buildDashState(model) {
     gatewayPaused: !!model.gateway?.stopped || (model.gateway?.pausedUntil ?? 0) > now,
     clockOffsetMs: Math.round(model.clockOffset || 0), audioBlocked: !!model.audioBlocked, dataVersion: model.dataVersion,
     rec: model.rec,
+    // what the window history taught, for Settings: each length's snipe result at the user's rule, and the history's size
+    learned: model.learned && { snipes: Object.fromEntries(Object.entries(model.learned.snipes ?? {}).map(([hz, s]) => [hz, { all: s.all, from: s.from, to: s.to }])), hist: model.learned.hist, at: model.learned.at },
   };
 }
 
