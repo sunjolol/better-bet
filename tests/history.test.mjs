@@ -1,6 +1,6 @@
 // engine/history.js: the window history, the Reading's fit, the value-snipe replay and the base rates.
 import assert from 'node:assert/strict';
-import { mergeHistory, asFile, fitReading, readingChance, snipesOf, snipeFigures, baseRatesOf, linesOf, aidRecordsOf, coneWidthOf, conesOf, zKey, hourSigma, hoursOf, volByHourOf } from '../engine/history.js';
+import { mergeHistory, asFile, fitReading, featuresOf, needleOf, worthOf, linePushes, lineLearned, recordAt, joinBets, betInputs, ratingModel, ratingOf, addRecords, snipesOf, snipeFigures, baseRatesOf, aidRecordsOf, coneWidthOf, conesOf, zKey, hourSigma, hoursOf, volByHourOf } from '../engine/history.js';
 import { halfTimeOf, gradeHalf, gridOf, LINES } from '../engine/aids.js';
 import { LIGHTS, lightCode, litIn } from '../lib/lights.js';
 import { fee } from '../lib/math.js';
@@ -22,25 +22,65 @@ const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   assert.ok(litIn(1 << pull, pull, -1) && !litIn(1 << pull, pull, 1));
 }
 
-// ---------- the fit: recovers a line that matters, leaves one that does not near 0, sits on the market with no data ----------
+// ---------- the needle: the charts' own chance; the worth: the market moved by what the lines have earned ----------
 {
-  const make = (k) => Array.from({ length: 4000 }, (_, i) => {
-    const m = 0.2 + 0.6 * rnd(), v1 = 2 * rnd() - 1, p = 1 / (1 + Math.exp(-(Math.log(m / (1 - m)) + k * v1)));
-    const bid = Math.round(m * 100) - 1;
-    return { start: 1795000000 + i * 600, upWon: rnd() < p ? 1 : 0, ptb: 1, rows: [[bid, bid + 2, 0, 0, 0, Math.round(v1 * 1000), null]] };
+  const lg = (p) => Math.log(p / (1 - p)), sg = (x) => 1 / (1 + Math.exp(-x));
+  // the gap line's chance decides; the market (random) says nothing; big bets (field 9) add k2 per unit
+  const make = (k2) => Array.from({ length: 4000 }, (_, i) => {
+    const m = 0.2 + 0.6 * rnd(), v1 = 1.8 * rnd() - 0.9, b = 2 * rnd() - 1, bid = Math.round(m * 100) - 1;
+    const p = sg(lg((v1 + 1) / 2) + k2 * b);
+    return { start: 1795000000 + i * 600, upWon: rnd() < p ? 1 : 0, ptb: 1, rows: [[bid, bid + 2, 0, 0, 0, Math.round(v1 * 1000), null, null, null, Math.round(b * 1000)]] };
   });
-  const f1 = fitReading(make(1)), f0 = fitReading(make(0));
-  near(f1.w[0], 1, 0.2, 'gap line weight'); assert.ok(Math.abs(f1.b) < 0.15, `bias ${f1.b}`);
-  assert.deepEqual([f1.w[1], f1.w[2], f1.w[3]], [0, 0, 0]); // never recorded: weight 0
-  assert.ok(Math.abs(f0.w[0]) < 0.15, `no effect ${f0.w[0]}`);
-  assert.equal(f1.n, 4000); assert.equal(f1.days, 29); // 4,000 windows 10 minutes apart touch 29 UTC days assert.ok(f1.gain > 0);
+  const f = fitReading(make(1)), f0 = fitReading(make(0));
+  near(f.w[0], 1, 0.2, 'gap weight'); near(f.w[1], 1, 0.25, 'big bets weight'); assert.ok(Math.abs(f.b) < 0.15, `bias ${f.b}`);
+  assert.deepEqual(f.cols, ['gap', 'intl', 'intlDog', 'intlSkill', 'us', 'usDog', 'flow', 'past']);
+  assert.deepEqual([f.w[2], f.w[3], f.w[4], f.w[5], f.w[6], f.w[7]], [0, 0, 0, 0, 0, 0]); // never recorded: weight 0
+  assert.ok(Math.abs(f0.w[1]) < 0.15, `no effect ${f0.w[1]}`);
+  assert.equal(f.n, 4000); assert.equal(f.days, 29); // 4,000 windows 10 minutes apart touch 29 UTC days
+  assert.ok(f.shrink.gap >= 0 && f.shrink.intl >= 0 && Object.keys(f.shrink).length === 5);
+  // the record: three buckets by how far the needle and the market were apart, every row counted once
+  assert.deepEqual(f.record.map((r) => r.lo), [0, 0.05, 0.1]); assert.equal(f.record.reduce((n, r) => n + r.n, 0), 4000);
+  const far = f.record[2]; assert.ok(far.n > 1000 && far.won > far.market + 0.05, 'where they disagree widely, the needle is closer to the result');
   assert.equal(fitReading([]), null);
-  // the chance: the market moved by the weighted lines; zero weights give the market back
-  near(readingChance({ w: [0, 0, 0, 0], b: 0 }, 0.58, [0.9, 0.5, -0.2, 1]), 0.58);
-  near(readingChance({ w: [1, 0, 0, 0], b: 0 }, 0.5, [0.5, 0, 0, 0]), 1 / (1 + Math.exp(-0.5)));
-  assert.equal(readingChance({ w: [1, 0, 0, 0], b: 0 }, null, [0.5, 0, 0, 0]), null);
-  assert.deepEqual(linesOf([50, 52, 10, 0, 0, 250, 5, -400, 600]), [0.25, -0.4, 0.6, 3 / 7]);
-  assert.deepEqual(linesOf([50, 52, 10, 0, 0, null, null]), [0, 0, 0, 0]);
+  // rows -> inputs: the gap line as log-odds (clamped), bets × 1/1000, flow, past charts as −1..1; never recorded = 0
+  const x = featuresOf([50, 52, 10, 0, 0, 500, 5, 999, -400, 1200, -300, 50, 700, 100]);
+  near(x[0], lg(0.75)); assert.deepEqual(x.slice(1), [1.2, -0.3, 0.05, 0.7, 0.1, -0.4, 3 / 7]);
+  assert.deepEqual(featuresOf([50, 52, 10, 0, 0, null, null]), [0, 0, 0, 0, 0, 0, 0, 0]);
+  near(featuresOf([0, 0, 0, 0, 0, 1000])[0], lg(0.9995)); // clamped to the stored resolution
+  // the needle, its pushes, the worth; before the first fit (or an old-format fit) the gap line alone
+  near(needleOf(f, x), sg(f.b + f.w.reduce((t, w, j) => t + w * x[j], 0)));
+  const ps = linePushes(f, x); near(ps[0], f.w[0] * x[0]); near(ps[1], f.w[1] * 1.2 + f.w[2] * -0.3 + f.w[3] * 0.05 + f.w[4] * 0.7 + f.w[5] * 0.1);
+  near(needleOf(null, x), 0.75); near(needleOf({ w: [1, 0, 0, 0], b: 0 }, x), 0.75); assert.deepEqual(linePushes(null, x).slice(1), [0, 0, 0]);
+  assert.deepEqual([0, 1, 2, 3].map((l) => lineLearned(f, l)), [true, true, false, false]);
+  assert.deepEqual([0, 1, 2, 3].map((l) => lineLearned(null, l)), [true, false, false, false]);
+  near(worthOf(null, 0.58, x), 0.58); assert.equal(worthOf(f, null, x), null);
+  near(worthOf({ ...f, worth: { a: [0, 0, 0, 0], b: 0 } }, 0.58, x), 0.58); // nothing earned: the market's odds
+  near(worthOf({ ...f, worth: { a: [1, 0, 0, 0], b: 0 } }, 0.5, x), sg(ps[0]));
+  assert.equal(recordAt(f, 0.7, 0.62), f.record[1]); assert.equal(recordAt(f, 0.5, 0.52), f.record[0]); assert.equal(recordAt(null, 0.5, 0.6), null);
+}
+
+// ---------- big bets and the wallet ratings ----------
+{
+  // pieces of one order (a wallet, a side, a second) join at their average price; others stay apart
+  const j = joinBets([{ t: 5, up: 1, q: 0.4, usd: 40, wallet: 'a' }, { t: 5, up: 1, q: 0.5, usd: 50, wallet: 'a' }, { t: 5, up: -1, q: 0.6, usd: 60, wallet: 'a' }, { t: 6, up: 1, q: 0.5, usd: 70, wallet: 'a' }, { t: 5, up: 1, q: 0.3, usd: 30 }, { t: 5, up: 1, q: 0.3, usd: 30 }]);
+  assert.equal(j.length, 5); near(j[0].usd, 90); near(j[0].q, 90 / 200);
+  const bs = [{ up: 1, q: 0.3, usd: 300, wallet: 'a' }, { up: -1, q: 0.8, usd: 500, wallet: 'b' }, { up: 1, q: 0.6, usd: 100, wallet: 'c' }];
+  const r = betInputs(bs, 200, (w) => ({ a: 2, b: -1 })[w] ?? 0);
+  assert.deepEqual([r.n, r.nd, r.rated, r.net, r.skill], [2, 1, 2, -200, 1100]);
+  near(r.cols[0], -Math.log1p(1)); near(r.cols[1], Math.log1p(1.5)); near(r.cols[2], Math.log1p(5.5));
+  assert.deepEqual(betInputs([], 200).cols, [0, 0, 0]);
+  // records: one per wallet and side per window; won − price paid, and the luck spread q(1 − q)
+  const recs = addRecords(new Map(), [{ up: 1, q: 0.4, usd: 40, wallet: 'a' }, { up: 1, q: 0.5, usd: 50, wallet: 'a' }, { up: -1, q: 0.3, usd: 30, wallet: 'b' }, { up: 1, q: 0.5, usd: 99 }], 1);
+  const qa = 90 / 200; near(recs.get('a').e, 1 - qa); near(recs.get('a').v, qa * (1 - qa)); near(recs.get('b').e, -0.3); assert.equal(recs.size, 2);
+  // the rating model: no spread of skill beyond luck -> every rating 0; real spread -> shrunk ratings in its units
+  const luckOnly = Array.from({ length: 400 }, (_, i) => { let e = 0; for (let k = 0; k < 20; k++) e += (rnd() < 0.5) - 0.5; return { n: 20, e, v: 5 }; });
+  const M0 = ratingModel(luckOnly); assert.ok(M0.tau < 0.06, `luck alone ${M0.tau}`); // vs 0.11, the luck spread of 20 even bets
+  assert.ok(luckOnly.every((r) => Math.abs(ratingOf(r, M0) * M0.tau) < 0.05), 'lucky streaks are pulled near 0');
+  const skilled = Array.from({ length: 400 }, (_, i) => { const s = i % 2 ? 0.15 : -0.15; let e = 0; for (let k = 0; k < 40; k++) e += (rnd() < 0.5 + s) - 0.5; return { n: 40, e, v: 10 }; });
+  const M = ratingModel(skilled); near(M.tau, 0.15, 0.03, 'skill spread');
+  assert.ok(ratingOf({ n: 40, e: 6, v: 10 }, M) > 0.5 && ratingOf({ n: 2, e: 0.3, v: 0.5 }, M) < ratingOf({ n: 40, e: 6, v: 10 }, M)); // fewer bets, pulled harder to 0
+  assert.equal(ratingOf(undefined, M), 0); assert.equal(ratingOf({ n: 40, e: 6, v: 10 }, { k: null, tau: 0 }), 0);
+  assert.deepEqual(ratingModel([{ n: 3, e: 1, v: 0.7 }]), { k: null, tau: 0, wallets: 1 });
 }
 
 // ---------- the value snipe over the history ----------

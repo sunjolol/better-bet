@@ -262,9 +262,9 @@ const INTENT = {
 };
 const MERGE_MS = 60e3; // fills of one taker order arrive together; older merge keys are forgotten
 
-// Per slug: prints merged by intent and tradeTime ms, the $50+ rows newest first (≤ 40). add(trade) takes the `trade`
-// object of a TRADE message and returns its slug when that slug's list changed, else null. retain(slugs) forgets the
-// rest (the window roll clears a slug).
+// Per slug: prints merged by intent and tradeTime ms, the $50+ rows newest first (all of them, for the Big bets line;
+// the deck lists the newest 40). add(trade) takes the `trade` object of a TRADE message and returns its slug when that
+// slug's list changed, else null. retain(slugs) forgets the rest (the window roll clears a slug).
 export function createBigTrades() {
   const per = new Map();
   const slot = (slug) => { let s = per.get(slug); if (!s) per.set(slug, (s = { ids: new Set(), groups: new Map(), rows: [] })); return s; };
@@ -284,17 +284,19 @@ export function createBigTrades() {
       if (!s.rows.includes(g)) {
         const i = s.rows.findIndex((x) => x.ms < ms);
         s.rows.splice(i < 0 ? s.rows.length : i, 0, g);
-        if (s.rows.length > BIG_KEEP) s.rows.length = BIG_KEEP;
-        if (!s.rows.includes(g)) return null;
       }
       return slug;
     },
     // -> [{t, share, buy, px, usd, qty, fills, mark}] newest first; px is the share's own price
     list(slug) {
-      return (per.get(slug)?.rows ?? []).map((g) => ({
+      return (per.get(slug)?.rows ?? []).slice(0, BIG_KEEP).map((g) => ({
         t: g.ms / 1000, share: g.share, buy: g.buy, px: Math.round((g.usd / g.qty) * 1e4) / 1e4,
         usd: Math.round(g.usd * 100) / 100, qty: Math.round(g.qty * 100) / 100, fills: g.fills, mark: g.usd >= BIG_MARK,
       }));
+    },
+    // the buys as bets (history.js betInputs): a sale mostly closes a position rather than taking a view
+    bets(slug) {
+      return (per.get(slug)?.rows ?? []).filter((g) => g.buy).map((g) => ({ t: g.ms / 1000, up: g.share === 'up' ? 1 : -1, q: g.usd / g.qty, usd: g.usd }));
     },
     retain(slugs) { for (const k of per.keys()) if (!slugs.includes(k)) per.delete(k); },
   };

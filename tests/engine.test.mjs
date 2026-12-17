@@ -725,9 +725,10 @@ const ids = (fired) => fired.map((f) => `${f.ruleId}/${f.tier}`);
   }
   // the Finish score's live record: graded rows with a result, per window length; a score of 50 leans nowhere
   {
-    const g = (horizon, side, score, marketUp, upWon) => ({ slug: `s${++seq}`, horizon, at: 0, finish: { side, score, marketUp, live: true }, upWon });
+    const g = (horizon, side, score, marketUp, upWon) => ({ slug: `s${++seq}`, horizon, at: 0, finish: { side, score, marketUp, live: true, v: 2 }, upWon });
     const fr = ST.finishRecord([g('15m', 'up', 70, 0.6, 1), g('15m', 'down', 64, 0.7, 1), g('15m', 'up', 58, 0.6, 0), g('15m', 'up', 50, 0.9, 1), g('15m', 'up', 80, 0.5, null), g('5m', 'down', 61, 0.5, 0)]);
     assert.deepEqual(fr, { '5m': { n: 1, right: 1, market: 0 }, '15m': { n: 3, right: 0.3333, market: 0.6667 } });
+    assert.equal(ST.finishRecord([{ ...g('5m', 'up', 70, 0.5, 1), finish: { side: 'up', score: 70, marketUp: 0.5, live: true } }])['5m'].n, 0); // the old needle's grades
     assert.deepEqual(ST.finishRecord([]), { '5m': { n: 0, right: null, market: null }, '15m': { n: 0, right: null, market: null } });
   }
 

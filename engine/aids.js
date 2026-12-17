@@ -261,35 +261,45 @@ export function pastCount(p, ptb, lockedAvg = null) {
 // last minute the trades that count are the ones inside that average. It is also the least it reads after the feeds open.
 export const FLOW_MIN = 60;
 
-// Four readings toward Up in [−1, 1] (plan §2.4), their mean as a 50–100 lean to one side. Untested weights; not a
-// win chance. sig: σ$; walls: $ of live walls between BTC and the price to beat, null when the book is not connected;
-// flow: book.js flowOf (BTC bought from the asks and sold into the bids on Coinbase and Kraken, as far back as the window has left),
-// null when those feeds are down; past: pastCount() of the Project lines. null without BTC, a price to beat or σ$ (no
-// made-up score).
-export function finishScore({ btc, ptb, sig, tau, lockedAvg = null, walls = null, flow = null, past = null }) {
+// The four lines under the Reading: each one's reading toward Up in [−1, 1] (v, for its arrow until the needle's fit
+// gives one) and its row [label, arrow, text, figure]. sig: σ$; bets: { intl, us, T, span } (history.js betInputs of
+// the main site's and Polymarket US's bets of T dollars or more; null when that feed is not connected; span: the time
+// they cover, as words), or null; flow: book.js flowOf (BTC bought from the asks and sold into the bids on Coinbase and
+// Kraken, as far back as the window has left), null when those feeds are down; past: pastCount() of the Project lines.
+// null without BTC, a price to beat or σ$.
+export function finishScore({ btc, ptb, sig, tau, lockedAvg = null, bets = null, flow = null, past = null }) {
   if (!(btc > 0 && ptb > 0 && sig > 0)) return null;
   const gap = btc - ptb, side = (v) => (v >= 0 ? 'above' : 'below');
   const v1 = 2 * Phi(zScore({ S: btc, K: ptb, sigma: sig / btc, tau, lockedAvg })) - 1;
-  const v2 = walls ? Math.sign(gap) * Math.min(1, walls / 2e6) : 0;
+  const src = [bets?.intl, bets?.us].filter(Boolean), net = src.reduce((t, b) => t + b.net, 0), v2 = Math.sign(net);
   // buyers vs sellers: the bought share of the dollars traded, as −1 (all sold) to 1 (all bought), unscaled; level until it
   // has FLOW_MIN of trades. The text names the span it actually counted.
   const tot = flow ? flow.buy + flow.sell : 0, v3 = flow?.secs >= FLOW_MIN && tot > 0 ? clamp1((flow.buy - flow.sell) / tot) : 0;
   const span = !flow ? '' : flow.secs >= 90 ? `the last ${Math.round(flow.secs / 60)} minutes` : `the last ${Math.round(flow.secs / 5) * 5} seconds`;
   const v4 = past ? (2 * past.up - past.n) / past.n : 0, lead = past && (past.up * 2 >= past.n ? ['Up', past.up] : ['Down', past.n - past.up]);
-  const v = [v1, v2, v3, v4], S = v.reduce((s, x) => s + x, 0) / 4, arrow = (x) => (x > 0.1 ? 'up' : x < -0.1 ? 'down' : 'flat');
+  const v = [v1, v2, v3, v4], arrow = (x) => (x > 0.1 ? 'up' : x < -0.1 ? 'down' : 'flat');
+  const leads = (b) => (!b.net ? 'Up and Down are even' : `${b.net > 0 ? 'Up' : 'Down'} leads by ${usd(b.net)}`);
+  const betText = () => {
+    const { intl, us, T, span: when = 'so far' } = bets;
+    if (!src.reduce((n, b) => n + b.n, 0)) return `No bets of ${usd(T)} or more ${when}.`;
+    const one = (b, where, size) => `${where}, ${leads(b)} in ${b.n} bet${b.n === 1 ? '' : 's'}${size}${b.nd ? `, ${b.nd} on the underdog` : ''}.`;
+    return [intl && one(intl, `On the main site ${when}`, ` of ${usd(T)} or more`)
+      + (intl.rated && intl.skill ? ` Weighed by each wallet's record, it leans ${intl.skill > 0 ? 'Up' : 'Down'}.` : ''),
+    us && one(us, 'On Polymarket US', '')].filter(Boolean).join(' ');
+  };
   const texts = [
     `${Math.round(Math.abs(gap)) ? `BTC is ${usd(gap)} ${side(gap)}` : 'BTC is at'} the price to beat. A typical move in the time left is about ${usd(sig * Math.sqrt(effSeconds(tau)))}.`,
-    walls == null ? 'The order book is not connected.'
-      : walls > 0 && gap ? `${big(walls)} of ${gap < 0 ? 'sell' : 'buy'} orders sit between BTC and the price to beat.` : 'No big orders sit between BTC and the price to beat.',
+    !src.length ? 'The big bets feed is not connected.' : betText(),
     !flow ? 'The trade feed is not connected.' : flow.secs < FLOW_MIN ? 'Counting buyers and sellers: it needs a minute of trades after the deck opens.'
       : !tot ? `No BTC traded in ${span}.` : Math.abs(v3) <= 0.1 ? `Buying and selling are about even: ${big(tot)} of BTC traded in ${span}.`
         : `${Math.round((50 * (tot + Math.abs(flow.buy - flow.sell))) / tot)}% of the ${big(tot)} of BTC traded in ${span} was ${v3 > 0 ? 'bought at the asking price, so buyers are pushing' : 'sold at the bid, so sellers are pushing'}.`,
     !past ? 'No past charts yet.'
       : past.up * 2 === past.n ? `Similar past charts split ${past.up} and ${past.n - past.up}.` : `${lead[1]} of ${past.n} similar past charts finished ${lead[0]}.`,
   ];
-  const labels = ['Gap vs typical move', 'Walls in the way', 'Buyers vs sellers', 'Past charts'];
-  return { side: S >= 0 ? 'up' : 'down', score: Math.round(50 + 50 * Math.abs(S)), v, rows: labels.map((l, i) => [l, arrow(v[i]), texts[i]]) };
+  const figures = [null, src.length && net ? `${net > 0 ? 'Up' : 'Down'} ${usd(net)}` : null, null, null];
+  return { v, rows: LINE_LABELS.map((l, i) => [l, arrow(v[i]), texts[i], figures[i]]) };
 }
+export const LINE_LABELS = ['Gap vs typical move', 'Big bets', 'Buyers vs sellers', 'Past charts'];
 
 // ---------- grading (research/aid_records.mjs; plan §2.2) ----------
 

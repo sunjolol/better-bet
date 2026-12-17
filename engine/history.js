@@ -3,8 +3,10 @@
 // figure here is recomputed from it, so each grows more exact as windows are watched. Pure functions.
 //
 // Row: [Up bid ¢, Up ask ¢, gap $ (BTC − price to beat), stale (1: bid and ask as the minute before), lights code
-// (lib/lights.js lightCode), gap line × 1000, past charts that finished Up (of LINES), walls line × 1000, buyers vs
-// sellers line × 1000]. The bundled rows stop at the past charts: the walls and trade flow were never recorded then.
+// (lib/lights.js lightCode), gap line × 1000, past charts that finished Up (of LINES), walls line × 1000 (no longer
+// written: walls left the gauge 2026-12-16), buyers vs sellers line × 1000, then the big bets inputs × 1000
+// (betInputs cols): international all, underdog, skill, Polymarket US all, underdog]. The bundled rows have no walls,
+// buyers vs sellers or Polymarket US bets: those were never recorded then.
 // rows[i] is i + 1 minutes after the start, so minutes left = rows.length − i.
 import { fee } from '../lib/math.js';
 import { LIGHTS, litIn } from '../lib/lights.js';
@@ -29,52 +31,78 @@ export function mergeHistory(file, live = []) {
   return out;
 }
 
-// ---------- the Reading as a chance ----------
-// P(Up) = σ(logit(market's Up) + b + Σ wᵢ·lineᵢ): the market's odds, moved by each line as much as it has mattered in
-// past windows. Weights come from a ridge logistic regression with the market as a fixed offset, so with no evidence a
-// line weighs 0 and the needle sits on the market. The ridge strength is the one that best predicts held-out days
-// (10-fold cross-validation by UTC day: the usual fold count, and whole days so a window's rows never sit on both sides).
-export const LINE_NAMES = ['Gap vs typical move', 'Walls in the way', 'Buyers vs sellers', 'Past charts'];
-const P = LINE_NAMES.length + 1; // the lines and a bias
+// ---------- the Reading ----------
+// Two fits per window length, both logistic regressions over every recorded minute that has a result:
+// - the needle: the charts' own chance that Up wins, from the inputs below alone (never the market's odds), so it can
+//   disagree with the market;
+// - the worth: the market's odds moved by as much of each line's push on the needle as has been right where the
+//   market was not (the market's log-odds as a fixed offset). The "worth vs costs" line uses it.
+// Ridge shrinking keeps an input with little evidence near 0, and each group of inputs gets its own strength, so a
+// group that predicts well is never held down by one that does not: the strengths that best predict held-out days
+// (10-fold cross-validation by UTC day: the usual fold count, whole days so a window's rows never sit on both sides),
+// found as one strength for all, then each group tried at every strength in turn, once.
+export const LINE_NAMES = ['Gap vs typical move', 'Big bets', 'Buyers vs sellers', 'Past charts'];
 const LAMBDAS = [0, 1, 10, 100, 1e3, 1e4, 1e5]; // from no shrinking to every weight pinned near 0 at this data size
 const FOLDS = 10;
 const logit = (p) => Math.log(p / (1 - p));
 const sigm = (x) => 1 / (1 + Math.exp(-x));
+const k1 = (x) => (x == null ? 0 : x / 1000);
+// [id, line (LINE_NAMES index), shrink group, row -> input]; an input never recorded is 0, which adds nothing to the fit.
+// gap: the gap line (2·Φ(z) − 1) as the log-odds of its own chance, clamped to its stored resolution (0.0005)
+export const COLS = [
+  ['gap', 0, 'gap', (r) => (r[5] == null ? 0 : logit(Math.min(0.9995, Math.max(0.0005, (r[5] / 1000 + 1) / 2))))],
+  ['intl', 1, 'intl', (r) => k1(r[9])], ['intlDog', 1, 'intl', (r) => k1(r[10])], ['intlSkill', 1, 'intl', (r) => k1(r[11])],
+  ['us', 1, 'us', (r) => k1(r[12])], ['usDog', 1, 'us', (r) => k1(r[13])],
+  ['flow', 2, 'flow', (r) => k1(r[8])],
+  ['past', 3, 'past', (r) => (r[6] == null ? 0 : (2 * r[6] - LINES) / LINES)],
+];
+export const featuresOf = (r) => COLS.map((c) => c[3](r));
+const GROUPS = [...new Set(COLS.map((c) => c[2]))];
 
-// the four lines of a row, as finishScore's v (a line never recorded is 0: it adds nothing to the fit)
-export const linesOf = (r) => [r[5] == null ? 0 : r[5] / 1000, r[7] == null ? 0 : r[7] / 1000, r[8] == null ? 0 : r[8] / 1000, r[6] == null ? 0 : (2 * r[6] - LINES) / LINES];
-
+// windows -> the needle's rows: X (inputs, then 1 for the bias), the market's Up chance, the result and the fold
 function design(windows) {
   const rows = [];
   for (const w of windows) {
     if (w.upWon == null) continue;
-    w.rows.forEach((r) => { if (r && !r[3]) rows.push([...linesOf(r), 1, logit((r[0] + r[1]) / 200), w.upWon, dayOf(w.start) % FOLDS]); });
+    for (const r of w.rows) {
+      const m = r && (r[0] + r[1]) / 200;
+      if (r && !r[3] && m > 0 && m < 1) rows.push([...featuresOf(r), 1, m, w.upWon, dayOf(w.start) % FOLDS]);
+    }
   }
-  const n = rows.length, X = new Float64Array(n * P), off = new Float64Array(n), y = new Float64Array(n), fold = new Uint8Array(n);
-  rows.forEach((r, i) => { for (let j = 0; j < P; j++) X[i * P + j] = r[j]; off[i] = r[P]; y[i] = r[P + 1]; fold[i] = r[P + 2]; });
-  return { n, X, off, y, fold };
+  const p = COLS.length + 1, n = rows.length, X = new Float64Array(n * p), m = new Float64Array(n), y = new Float64Array(n), fold = new Uint8Array(n);
+  rows.forEach((r, i) => { for (let j = 0; j < p; j++) X[i * p + j] = r[j]; m[i] = r[p]; y[i] = r[p + 1]; fold[i] = r[p + 2]; });
+  return { n, p, X, off: new Float64Array(n), m, y, fold };
 }
 
-// Newton steps on the penalized log-likelihood over rows where keep(i); columns that are all 0 stay at weight 0
-function fit(D, lambda, keep, w0) {
-  const w = Float64Array.from(w0 ?? new Float64Array(P)), used = new Array(P).fill(false);
-  for (let i = 0; i < D.n; i++) if (keep(i)) for (let j = 0; j < P; j++) if (D.X[i * P + j] !== 0) used[j] = true;
+// Newton steps on the penalized log-likelihood over rows whose fold is not `skip` (−1: every row); lam[j] is column
+// j's ridge strength. Columns that are all 0 there stay at weight 0.
+function fit(D, lam, skip = -1, w0 = null) {
+  const { n, p, X, off, y, fold } = D, w = w0 ? Float64Array.from(w0) : new Float64Array(p), used = new Array(p).fill(false);
+  for (let i = 0; i < n; i++) if (fold[i] !== skip) for (let j = 0; j < p; j++) if (X[i * p + j] !== 0) used[j] = true;
   const J = used.flatMap((u, j) => (u ? [j] : []));
+  for (let j = 0; j < p; j++) if (!used[j]) w[j] = 0;
   for (let it = 0; it < 50; it++) {
-    const g = new Float64Array(P), H = new Float64Array(P * P);
-    for (let i = 0; i < D.n; i++) {
-      if (!keep(i)) continue;
-      let eta = D.off[i];
-      for (const j of J) eta += w[j] * D.X[i * P + j];
-      const p = sigm(eta), r = p - D.y[i], v = p * (1 - p);
-      for (const a of J) { const xa = D.X[i * P + a]; g[a] += r * xa; for (const b of J) H[a * P + b] += v * xa * D.X[i * P + b]; }
+    const g = new Float64Array(p), H = new Float64Array(p * p);
+    for (let i = 0; i < n; i++) {
+      if (fold[i] === skip) continue;
+      const o = i * p;
+      let eta = off[i];
+      for (const j of J) eta += w[j] * X[o + j];
+      const q = sigm(eta), r = q - y[i], v = q * (1 - q);
+      for (let a = 0; a < J.length; a++) {
+        const xa = X[o + J[a]];
+        if (xa === 0) continue;
+        g[J[a]] += r * xa;
+        const va = v * xa;
+        for (let b = a; b < J.length; b++) H[J[a] * p + J[b]] += va * X[o + J[b]];
+      }
     }
-    for (const a of J) { g[a] += lambda * w[a]; H[a * P + a] += lambda; }
-    const d = solve(J.map((a) => J.map((b) => H[a * P + b])), J.map((a) => g[a]));
+    for (const a of J) { g[a] += lam[a] * w[a]; H[a * p + a] += lam[a]; }
+    const d = solve(J.map((a) => J.map((b) => (a <= b ? H[a * p + b] : H[b * p + a]))), J.map((a) => g[a]));
     if (!d) break;
     let big = 0;
     J.forEach((a, k) => { w[a] -= d[k]; big = Math.max(big, Math.abs(d[k])); });
-    if (big < 1e-8) break;
+    if (big < 1e-7) break;
   }
   return w;
 }
@@ -92,40 +120,164 @@ function solve(A, b) {
   for (let r = n - 1; r >= 0; r--) { let s = M[r][n]; for (let k = r + 1; k < n; k++) s -= M[r][k] * x[k]; x[r] = s / M[r][r]; }
   return x;
 }
-const devianceOf = (D, w, keep) => {
+const etaOf = (D, w, i) => { let e = D.off[i]; for (let j = 0; j < D.p; j++) e += w[j] * D.X[i * D.p + j]; return e; };
+function devianceOf(D, w, only) { // only: the fold to score (−1: every row)
   let s = 0;
   for (let i = 0; i < D.n; i++) {
-    if (!keep(i)) continue;
-    let eta = D.off[i];
-    for (let j = 0; j < P; j++) eta += w[j] * D.X[i * P + j];
-    const p = Math.min(1 - 1e-12, Math.max(1e-12, sigm(eta)));
-    s -= 2 * (D.y[i] ? Math.log(p) : Math.log(1 - p));
+    if (only >= 0 && D.fold[i] !== only) continue;
+    const q = Math.min(1 - 1e-12, Math.max(1e-12, sigm(etaOf(D, w, i))));
+    s -= 2 * (D.y[i] ? Math.log(q) : Math.log(1 - q));
   }
   return s;
-};
+}
 
-// windows of one length -> { w: [4 line weights], b, lambda, n (rows), windows, gain (held-out deviance the lines save
-// against the market alone, as a share), days } | null
+// The ridge strengths (one per group; group[j] −1: the bias, never shrunk) with the least held-out deviance -> { lam
+// (per column), at (group -> strength), w (the fit on every row), folds (each fold's fit without it) }
+function shrink(D, group) {
+  const G = Math.max(...group) + 1, live = Array.from({ length: G }, (_, g) => {
+    for (let i = 0; i < D.n; i++) for (let j = 0; j < D.p; j++) if (group[j] === g && D.X[i * D.p + j] !== 0) return true;
+    return false;
+  });
+  const vec = (lg) => Float64Array.from(group, (g) => (g < 0 ? 0 : LAMBDAS[lg[g]]));
+  let warm = null;
+  const cv = (lg) => {
+    const lam = vec(lg), all = (warm = fit(D, lam, -1, warm)), folds = [];
+    let dev = 0;
+    for (let f = 0; f < FOLDS; f++) { folds.push(fit(D, lam, f, all)); dev += devianceOf(D, folds[f], f); }
+    return { lg, dev, w: all, folds };
+  };
+  let best = null;
+  for (let l = 0; l < LAMBDAS.length; l++) { const c = cv(Array(G).fill(l)); if (!best || c.dev < best.dev) best = c; }
+  for (let g = 0; g < G; g++) {
+    if (!live[g]) continue;
+    for (let l = 0; l < LAMBDAS.length; l++) {
+      if (l === best.lg[g]) continue;
+      const lg = best.lg.slice(); lg[g] = l;
+      const c = cv(lg);
+      if (c.dev < best.dev) best = c;
+    }
+  }
+  return { lam: vec(best.lg), at: best.lg.map((l) => LAMBDAS[l]), w: best.w, folds: best.folds };
+}
+
+// each line's push on the needle (log-odds): its inputs × their weights
+const pushesOf = (w, x) => {
+  const out = [0, 0, 0, 0];
+  COLS.forEach((c, j) => { out[c[1]] += w[j] * x[j]; });
+  return out;
+};
+// How the needle did where it disagreed with the market, on held-out days: by how far apart they were (under 5 points,
+// 5 to 10, 10 or more; 5 points is past what buying at the ask and the fee cost at even odds, about 4¢), how often the
+// side the needle favored won, against the chance the needle and the market gave it.
+const APART = [0, 0.05, 0.1];
+
+// windows of one length -> the needle's weights and record, and the worth's | null
 export function fitReading(windows) {
   const D = design(windows);
   if (!D.n) return null;
-  const days = new Set(windows.map((w) => dayOf(w.start))).size;
-  let best = null;
-  if (days >= FOLDS) {
-    for (const lambda of LAMBDAS) {
-      let dev = 0;
-      for (let f = 0; f < FOLDS; f++) dev += devianceOf(D, fit(D, lambda, (i) => D.fold[i] !== f), (i) => D.fold[i] === f);
-      if (!best || dev < best.dev) best = { lambda, dev };
-    }
-  } else best = { lambda: LAMBDAS.at(-1), dev: null }; // under 10 days: too few to cross-validate, so shrink the most
-  const w = fit(D, best.lambda, () => true), all = () => true, base = devianceOf(D, new Float64Array(P), all);
-  return { w: [...w.slice(0, P - 1)], b: w[P - 1], lambda: best.lambda, n: D.n, windows: windows.length, days, gain: base ? 1 - devianceOf(D, w, all) / base : 0 };
+  const days = new Set(windows.filter((w) => w.upWon != null).map((w) => dayOf(w.start))).size;
+  const N = shrink(D, [...COLS.map((c) => GROUPS.indexOf(c[2])), -1]);
+  // held-out needle for every row (its fold's fit), for the record and the worth
+  const P = new Float64Array(D.n), C = new Float64Array(D.n * 5), rec = APART.map((lo) => ({ lo, n: 0, won: 0, said: 0, market: 0 }));
+  let loss = 0; // the held-out log loss, which research/big_bets.mjs compares across bet sizes
+  for (let i = 0; i < D.n; i++) {
+    const w = N.folds[D.fold[i]], x = Array.from(D.X.subarray(i * D.p, i * D.p + COLS.length));
+    P[i] = sigm(w[D.p - 1] + x.reduce((s, v, j) => s + w[j] * v, 0));
+    pushesOf(w, x).forEach((v, l) => { C[i * 5 + l] = v; });
+    C[i * 5 + 4] = 1;
+    loss -= Math.log(Math.min(1 - 1e-12, Math.max(1e-12, D.y[i] ? P[i] : 1 - P[i])));
+    const up = P[i] >= D.m[i], d = Math.abs(P[i] - D.m[i]), b = rec[APART.findLastIndex((lo) => d >= lo)];
+    b.n++; b.won += up ? D.y[i] : 1 - D.y[i]; b.said += up ? P[i] : 1 - P[i]; b.market += up ? D.m[i] : 1 - D.m[i];
+  }
+  const W = shrink({ n: D.n, p: 5, X: C, off: D.m.map(logit), y: D.y, fold: D.fold }, [0, 1, 2, 3, -1]);
+  const r4 = (x) => Math.round(x * 1e4) / 1e4;
+  return {
+    cols: COLS.map((c) => c[0]), w: [...N.w.slice(0, COLS.length)], b: N.w[COLS.length], shrink: Object.fromEntries(GROUPS.map((g, i) => [g, N.at[i]])),
+    worth: { a: [...W.w.slice(0, 4)], b: W.w[4], shrink: W.at },
+    record: rec.map((b) => ({ lo: b.lo, n: b.n, won: b.n ? r4(b.won / b.n) : null, said: b.n ? r4(b.said / b.n) : null, market: b.n ? r4(b.market / b.n) : null })),
+    loss: loss / D.n, n: D.n, windows: windows.length, days,
+  };
 }
 
-// the Reading's chance that Up wins: market's Up chance (0–1) and the four lines (finishScore v) -> 0–1, or null
-export function readingChance(f, marketUp, v) {
-  if (!f || marketUp == null || !(marketUp > 0 && marketUp < 1)) return null;
-  return sigm(logit(marketUp) + f.b + f.w.reduce((s, x, i) => s + x * (v[i] ?? 0), 0));
+// A fit saved before this format (the market-anchored needle) is not used: the needle waits for the next one
+const usable = (f) => Array.isArray(f?.cols) && f.cols.join() === COLS.map((c) => c[0]).join();
+// the needle: the charts' chance that Up wins (0–1) from featuresOf(row); before the first fit, the gap line's own chance
+export function needleOf(f, x) {
+  return usable(f) ? sigm(f.b + f.w.reduce((s, w, j) => s + w * x[j], 0)) : sigm(x[0]);
+}
+// whether the needle has learned line l: a weight on one of its inputs (before the first fit, the gap line alone)
+export const lineLearned = (f, l) => (usable(f) ? COLS.some((c, j) => c[1] === l && f.w[j] !== 0) : l === 0);
+// each line's push on the needle, in log-odds (LINE_NAMES order)
+export const linePushes = (f, x) => (usable(f) ? pushesOf(f.w, x) : [x[0], 0, 0, 0]);
+// the worth of an Up share (0–1): the market's Up chance moved as the fit says the lines have earned; null without odds
+export function worthOf(f, marketUp, x) {
+  if (!(marketUp > 0 && marketUp < 1)) return null;
+  if (!usable(f)) return marketUp;
+  const c = pushesOf(f.w, x);
+  return sigm(logit(marketUp) + f.worth.b + f.worth.a.reduce((s, a, l) => s + a * c[l], 0));
+}
+// the record bucket for a needle this far from the market
+export const recordAt = (f, needle, marketUp) => (usable(f) && marketUp != null ? f.record[APART.findLastIndex((lo) => Math.abs(needle - marketUp) >= lo)] : null);
+
+// ---------- big bets ----------
+// A bet: { t (s), up (+1 backs Up, −1 Down), q (the price of the side it backs, 0–1), usd, wallet (international only) }.
+// Only buys are bets: a sale mostly closes a position (profit taken or a loss cut) rather than taking a new view.
+// One wallet's orders on one side in the same second are one bet (a big order is sometimes sent in pieces).
+export function joinBets(bets) {
+  const by = new Map();
+  for (const b of bets) {
+    const key = b.wallet ? `${b.wallet}|${b.up}|${b.t}` : null, g = key && by.get(key);
+    if (g) { const sh = g.usd / g.q + b.usd / b.q; g.usd += b.usd; g.q = g.usd / sh; } else by.set(key ?? Symbol(), { ...b });
+  }
+  return [...by.values()];
+}
+// One source's three inputs from its bets of T dollars or more, each as sign·log(1 + |x| / T): in units of one T-sized
+// bet, the log keeping one huge bet from swamping the rest.
+//   all: net dollars backing Up;
+//   dog: the same over bets on the underdog (q < 0.5), so the fit can weigh those more than bets on the favorite;
+//   skill: net dollars × each wallet's rating (ratingOf), so wallets with better records count more and wallets whose
+//   bets have done worse than their prices count the other way. 0 without ratings (Polymarket US is anonymous).
+const sq = (x, T) => Math.sign(x) * Math.log1p(Math.abs(x) / T);
+export function betInputs(bets, T, rating = null) {
+  let all = 0, dog = 0, skill = 0, n = 0, nd = 0, rated = 0;
+  for (const b of bets) {
+    if (!(b.usd >= T)) continue;
+    n++; all += b.up * b.usd;
+    if (b.q < 0.5) { nd++; dog += b.up * b.usd; }
+    const r = rating ? rating(b.wallet) : 0;
+    if (r) { rated++; skill += b.up * b.usd * r; }
+  }
+  return { n, nd, rated, net: all, skill, cols: [sq(all, T), sq(dog, T), sq(skill, T)] };
+}
+
+// ---------- wallet ratings (the international site, where every trade names its wallet) ----------
+// A wallet's record over its settled big bets: n, e = Σ(won − q) (what its bets won beyond the prices paid), v = Σ q(1 − q)
+// (the spread luck alone gives each bet). Its rating is its average beyond the prices, shrunk toward 0 by how much luck
+// could explain, in units of the spread of skill between wallets: ē·n / (n + k) / τ, where k = σ² / τ², σ² the average
+// bet's luck spread and τ² the spread of true skill between wallets (the spread of the wallets' averages less the part
+// luck explains: the usual moment estimate). No spread left (τ² ≤ 0): every rating 0, the skill input off.
+export function ratingModel(records) {
+  let N = 0, se = 0, see = 0, sl = 0, sv = 0;
+  for (const r of records) { if (!(r?.n > 0)) continue; const e = r.e / r.n; N++; se += e; see += e * e; sl += r.v / r.n / r.n; sv += r.v / r.n; }
+  if (N < 2) return { k: null, tau: 0, wallets: N };
+  const tau2 = (see - (se * se) / N) / (N - 1) - sl / N;
+  return tau2 > 0 ? { k: sv / N / tau2, tau: Math.sqrt(tau2), wallets: N } : { k: null, tau: 0, wallets: N };
+}
+export const ratingOf = (rec, M) => (rec?.n > 0 && M?.tau > 0 ? ((rec.e / rec.n) * rec.n) / (rec.n + M.k) / M.tau : 0);
+// a settled window's bets -> each wallet's record grows by one bet per side it backed (its pieces joined, at their
+// average price); upWon: the international result
+export function addRecords(recs, bets, upWon) {
+  const per = new Map();
+  for (const b of bets) {
+    if (!b.wallet) continue;
+    const k = `${b.wallet}|${b.up}`, g = per.get(k) ?? per.set(k, { wallet: b.wallet, up: b.up, usd: 0, sh: 0 }).get(k);
+    g.usd += b.usd; g.sh += b.usd / b.q;
+  }
+  for (const g of per.values()) {
+    const q = g.usd / g.sh, won = (g.up > 0) === !!upWon ? 1 : 0, r = recs.get(g.wallet) ?? recs.set(g.wallet, { n: 0, e: 0, v: 0 }).get(g.wallet);
+    r.n++; r.e += won - q; r.v += q * (1 - q);
+  }
+  return recs;
 }
 
 // ---------- the value snipe over the history ----------

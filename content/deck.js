@@ -56,10 +56,13 @@
     // clip: when watching began, for a wall already there then (its real start is unknown). Only walls still waiting
     // (b ≥ now) are drawn, so "to now" is always true; a closed window's walls run to the close.
     wall: (w, btc, ptb, clip, closed) => `${w.side === 'bid' ? 'Buy' : 'Sell'} wall · $${px$(w.p)}\n${usd(w.usd)} waiting${VENUE[w.venue] ? ` on ${VENUE[w.venue]}` : ''} ${ptb != null && (w.p - btc) * (w.p - ptb) < 0 ? 'between BTC and the price to beat' : w.p < btc ? 'below BTC' : 'above BTC'} ${clip != null ? `since watching began at ${F.clock(clip * 1000)}` : since(w.a)}. The bar runs from then to ${closed ? 'the close' : 'now'}.`,
-    finish: 'Reading\nThe chance each side wins: the market\'s odds, moved by the four lines below as much as each has mattered in past windows. It relearns after every window the extension watches.',
-    gauge: (f) => (f.score == null ? 'Reading\nIt starts from the market\'s odds, which are not available right now.'
-      : `Reading: ${f.side === 'down' ? 'Down' : 'Up'} ${f.score}%\nThe needle is the reading; the tick is the market's ${pc(f.market)}.${f.learned ? ` Learned from ${f.learned.windows.toLocaleString('en-US')} past windows${f.learned.live ? `, ${f.learned.live.toLocaleString('en-US')} of them watched by you` : ''}.` : ''}`),
-    value: (v) => `Worth vs cost\nAt the reading's chance, a ${v.side === 'up' ? 'Up' : 'Down'} share is worth ${c0(v.worth)}. Buying one now costs ${c0(v.cost)}: the ask plus the fee.`,
+    finish: 'Reading\nThe chance each side wins from the four lines below alone, without the market\'s odds. Each line counts as much as it has called past windows, relearned after every window BetterBet watches.',
+    // apart: how the needle's side did in past windows when the needle and the market were as far apart as now (history.js
+    // fitReading record), shown from the 30 windows the Track record also waits for
+    gauge: (f) => `Reading: ${f.side === 'down' ? 'Down' : 'Up'} ${f.score}%\nThe needle is the lines' chance; the tick is the market's${f.market == null ? ', which has no odds right now.' : ` ${pc(f.market)}.`}${
+      f.apart?.n >= 30 && f.apart.won != null && f.market != null ? ` When the needle sat ${f.apart.lo >= 0.1 ? '10 or more points' : f.apart.lo >= 0.05 ? '5 to 10 points' : 'under 5 points'} from the market in past windows, the side it rated higher (${(f.score / 100 >= f.market) === (f.side === 'up') ? 'Up' : 'Down'} now) won ${pc(f.apart.won)}; the market had given it ${pc(f.apart.market)}.`
+        : f.learned ? ` Learned from ${f.learned.windows.toLocaleString('en-US')} past windows${f.learned.live ? `, ${f.learned.live.toLocaleString('en-US')} of them watched by you` : ''}.` : ''}`,
+    value: (v) => `Worth vs cost\nThe market's odds, moved as far as the lines have earned in past windows, value a ${v.side === 'up' ? 'Up' : 'Down'} share at ${c0(v.worth)}. Buying one now costs ${c0(v.cost)}: the ask plus the fee.`,
     record: (r) => (r.n >= r.need
       ? `Track record\nWith ${r.at}, in ${r.n} past windows, the reading picked the winner ${pc(r.right)} of the time. The market's favorite won ${pc(r.market)}.`
       : `Track record\nEach window is graded with ${r.at}. The record shows once ${r.need} windows are graded; ${r.n} so far.`),
@@ -127,6 +130,7 @@
   .why { margin-top: 12px; border-top: 1px solid var(--dk-rule); }
   .why div { display: flex; align-items: center; gap: 6px; height: 27px; font-size: 12.5px; color: var(--text-2); border-bottom: 1px solid var(--dk-rule); cursor: help; }
   .why svg { flex: none; }
+  .why .fig { margin-left: auto; font-weight: 600; color: var(--text-1); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .rec { margin-top: auto; white-space: nowrap; font: 500 11px/17px var(--font-sans); letter-spacing: -.01em; color: var(--text-3); cursor: help; }
   .rec b { color: var(--text-1); font-weight: 600; }
   /* big trades */
@@ -357,7 +361,7 @@
       + (mp == null ? '' : `<path d="M${xy(mp, R - SW / 2 - 3)}L${xy(mp, R + SW / 2 + 3)}" style="stroke:var(--dk-mk);stroke-width:3;stroke-linecap:round;filter:var(--dk-glow)"/>`)
       + (sp == null ? '' : `<path d="M${cx} ${cy}L${xy(sp, R - 15)}" style="stroke:var(--dk-ink);stroke-width:3;stroke-linecap:round"/>`) + `<circle cx="${cx}" cy="${cy}" r="5.5" style="fill:var(--dk-ink);stroke:var(--dk-ring);stroke-width:1.5"/>`
       + end(0, 'DOWN', 'var(--down-text)') + end(1, 'UP', 'var(--up-text)') + '</svg>';
-    const rows = (f.rows || []).map(([l, dir, t]) => `<div${tip(`${l}\n${t}`)}>${arrow(dir)}<span>${esc(l)}</span></div>`).join('');
+    const rows = (f.rows || []).map(([l, dir, t, fig]) => `<div${tip(`${l}\n${t}`)}>${arrow(dir)}<span>${esc(l)}</span>${fig ? `<span class="fig">${esc(fig)}</span>` : ''}</div>`).join('');
     const r = { n: 0, need: 30, at: 'the checkpoint', ...f.record };
     const rec = r.n >= r.need && r.right != null
       ? `Picked the winner <b>${pc(r.right)}</b><br>Market’s favorite won <b>${r.market == null ? F.DASH : pc(r.market)}</b>`

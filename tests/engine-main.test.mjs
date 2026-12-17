@@ -9,9 +9,9 @@ import fs from 'node:fs';
 import { pageSlugOf, slugOf } from '../lib/markets.js';
 import { effSeconds } from '../lib/math.js';
 
-const F = globalThis.__fake = { db: {}, key: true, status: 200, signed: [], signNow: [], workers: [], reloads: 0, swFails: 0, settings: null, errors: [], index: [], notes: [], sockets: [], wsOpen: false, candles: false, settled: {}, settleAsked: [] };
+const F = globalThis.__fake = { intl: {}, db: {}, key: true, status: 200, signed: [], signNow: [], workers: [], reloads: 0, swFails: 0, settings: null, errors: [], index: [], notes: [], sockets: [], wsOpen: false, candles: false, settled: {}, settleAsked: [] };
 const FAKES = {
-  'fake:db': `const KEY = { resolutions: 'slug', results: 'slug', tags: 'slug', meta: 'k', rec: 'k', recgaps: 'from', recclock: 'at', snipes: 'slug', grades: 'slug', history: 'slug', grid: 'h' }, S = globalThis.__fake.db, st = (n) => (S[n] ??= new Map());
+  'fake:db': `const KEY = { resolutions: 'slug', results: 'slug', tags: 'slug', meta: 'k', rec: 'k', recgaps: 'from', recclock: 'at', snipes: 'slug', grades: 'slug', history: 'slug', grid: 'h', wallets: 'w' }, S = globalThis.__fake.db, st = (n) => (S[n] ??= new Map());
     export const get = async (s, k) => st(s).get(k);
     export const getAll = async (s) => [...st(s).values()];
     export const put = async (s, rows) => { for (const r of [rows].flat()) st(s).set(r[KEY[s] ?? 'id'], r); };
@@ -73,6 +73,18 @@ const candles = (u) => {
 globalThis.fetch = async (u) => {
   if (String(u).endsWith('/data/base-rates.json')) return new Response('{}');
   if (u === 'chrome-extension://ext/data/aid-records.json') return new Response(AID_RECORDS);
+  // Polymarket's international site (engine/intl.js): every window is there, and one that ended over a minute ago settled
+  // Up. Trades: F.intl[condition], else one $300 Up buy by wallet 0xb at 40¢ in a window that has ended
+  if (u === 'chrome-extension://ext/data/wallets.json') return new Response(JSON.stringify({ big: { '5m': { T: 200, look: 'window' }, '15m': { T: 500, look: 'left' } }, to: F.walletsTo ?? 0, recs: { '0xa': [30, 6, 7.5] } }));
+  const ended = (s) => { const [, hz, t] = s.match(/-(5m|15m)-(\d+)$/); return +t + (hz === '5m' ? 300 : 900) <= Date.now() / 1000 - 60; };
+  if (/^https:\/\/gamma-api\.polymarket\.com\/events\?/.test(u)) {
+    return new Response(JSON.stringify(new URL(u).searchParams.getAll('slug').map((s) => ({ slug: s, markets: [{ conditionId: `c-${s}`, outcomePrices: ended(s) ? '["1","0"]' : '["0.5","0.5"]' }] }))));
+  }
+  if (/^https:\/\/data-api\.polymarket\.com\/v2\/trades\?/.test(u)) {
+    const c = new URL(u).searchParams.get('condition'), s = c.slice(2);
+    const data = F.intl[c] ?? (ended(s) ? [{ side: 'BUY', outcome: 'Up', price: 0.4, size: 750, timestamp: +s.split('-').at(-1) + 30, proxy_wallet: '0xb' }] : []);
+    return new Response(JSON.stringify({ data, pagination: { has_more: false, next_cursor: null } }));
+  }
   if (u === 'https://api.exchange.coinbase.com/time') return new Response(JSON.stringify({ epoch: Date.now() / 1000 })); // the recorder's clock anchor
   if (/BUCKET_5S/.test(u)) { F.index.push(Date.now()); if (F.candles) return candles(u); }
   if (F.candles && /BUCKET_1S/.test(u)) { // the 60 s average series: the same wave, one candle a second up to now
@@ -220,6 +232,8 @@ const signedStop = () => F.db.meta?.get('signedStop');
   const url = `https://polymarket.us/event/${pageSlugOf('btc', '5m', start)}`, slug = slugOf('btc', '5m', start);
   assert.equal(venues().length, 0, 'no exchange feeds without a deck');
   F.key = true; F.wsOpen = true; F.candles = true;
+  F.intl[`c-btc-updown-5m-${start}`] = [ // a $300 buy of Up at 30¢; a sale, which is not a bet
+    { side: 'BUY', outcome: 'Up', price: 0.3, size: 1000, timestamp: start + 50, proxy_wallet: '0xa' }, { side: 'SELL', outcome: 'Down', price: 0.7, size: 1000, timestamp: start + 60, proxy_wallet: '0xc' }];
 
   let e = await engine();
   const deck = e.port('deck', url);
@@ -245,9 +259,12 @@ const signedStop = () => F.db.meta?.get('signedStop');
   assert.deepEqual([d1.book.cols.length, d1.book.add, d2.book.cols, d2.book.add.from], [Math.floor((d1.now - start + 180) / 3) + 1, null, null, d1.book.cols.length - 1], 'full, then incremental');
   assert.ok(d2.px.length > 100 && d2.px.every(([t, p]) => (t - start) % 2 === 0 && p > 44900), 'BTC every 2 s from start − 180 s');
   assert.equal(d2.bigSince, start + 106); // TRADE came up after the window started
-  assert.deepEqual(d2.finish.rows.map((r) => r[0]), ['Gap vs typical move', 'Walls in the way', 'Buyers vs sellers', 'Past charts']);
-  assert.equal(d2.finish.rows[1][2], 'The order book is not connected.');
-  assert.equal(d2.finish.rows[2][2], 'The trade feed is not connected.');
+  assert.deepEqual(d2.finish.rows.map((r) => r[0]), ['Gap vs typical move', 'Big bets', 'Buyers vs sellers', 'Past charts']);
+  // the main site's bets in this window: one $300 bet on Up at 30¢ (the underdog); no fit yet, so the line is learning
+  assert.equal(d2.finish.rows[1][2], 'On the main site so far in this window, Up leads by $300 in 1 bet of $200 or more, 1 on the underdog. Still learning from the windows you watch.');
+  assert.deepEqual([d2.finish.rows[1][1], d2.finish.rows[1][3]], ['flat', 'Up $300']);
+  assert.equal(d2.finish.apart, null); // no fit yet, so no record of how far the needle and the market were apart
+  assert.equal(d2.finish.rows[2][2], 'The trade feed is not connected. Still learning from the windows you watch.');
   assert.deepEqual(d2.finish.record, { n: 0, right: null, market: null, need: 30, at: '2 minutes left' });
   // sigma (plan §10): the σ$ the Finish score uses, so its "typical move" is sigma·√(seconds left, effective)
   const typical = +d2.finish.rows[0][2].match(/about \$([\d,]+)/)[1].replace(',', '');
@@ -315,7 +332,7 @@ const signedStop = () => F.db.meta?.get('signedStop');
   const d4 = e.port('deck', url);
   await d4.say({ t: 'hello', v: 1, url, visible: true, open: true });
   await step(e);
-  const liveBook = () => { // the newest Coinbase socket opens with a one-level book and stays live: no walls, "No big orders …"
+  const liveBook = () => { // the newest Coinbase socket opens with a one-level book and stays live
     const cb = venues().filter((x) => /coinbase/.test(x.url)).at(-1);
     cb.readyState = 1; cb.onopen();
     cb.onmessage({ data: JSON.stringify({ type: 'snapshot', product_id: 'BTC-USD', bids: [['44900', '2']], asks: [['45100', '2']] }) });
@@ -324,10 +341,15 @@ const signedStop = () => F.db.meta?.get('signedStop');
   liveBook();
   await step(e, 6);
   const g0 = decks(d4).at(-1);
-  assert.deepEqual([g0.feeds.coinbase, g0.finish.rows[1][2], F.db.grades?.size ?? 0], ['live', 'No big orders sit between BTC and the price to beat.', 0]);
+  assert.deepEqual([g0.feeds.coinbase, g0.finish.rows[1][3], F.db.grades?.size ?? 0], ['live', 'Up $300', 0]);
+  // the sweep: windows that closed in the last day, one every 10 s, grow the wallet records (0xb won each at 40¢)
+  const b = F.db.wallets.get('0xb');
+  assert.ok(b.n >= 1 && Math.abs(b.e - 0.6 * b.n) < 1e-9 && Math.abs(b.v - 0.24 * b.n) < 1e-9, JSON.stringify(b));
+  const sw = F.db.meta.get('intlSwept')?.v;
+  assert.ok(sw.from > start - 86400 && sw.to >= sw.from, 'the span the records since cover is saved');
   await step(e, 59); // through 120 s left, the book live for 64 s (buyers vs sellers reads from a minute of trades)
   const row = F.db.grades.get(slug);
-  assert.deepEqual([row.horizon, row.at, row.finish.live, row.upWon, typeof row.finish.marketUp], ['5m', start + 180, true, null, 'number']);
+  assert.deepEqual([row.horizon, row.at, row.finish.live, row.finish.v, row.upWon, typeof row.finish.marketUp], ['5m', start + 180, true, 2, null, 'number']);
   await step(e, 10);
   assert.equal(F.db.grades.size, 1, 'graded once');
   F.everySecond = null;
@@ -390,8 +412,11 @@ const signedStop = () => F.db.meta?.get('signedStop');
   const row = (slug) => ({ slug, horizon: '15m', at: 0, finish: { side: 'up', score: 60, marketUp: 0.6, live: true }, upWon: null });
   F.db.grades = new Map([[old, row(old)], [stale, row(stale)]]);
   F.settled = { [old]: 1, [stale]: 1 }; F.settleAsked.length = 0;
+  // and a newer bundled wallet file that reaches into the windows the records since hold: those records start over
+  assert.ok(F.db.wallets.size > 0); F.walletsTo = F.db.meta.get('intlSwept').v.from;
   await engine();
   await until(() => F.db.grades.get(old).upWon != null, 'grade completed');
+  assert.equal(F.db.wallets.size, 0, 'the overlapping records are dropped'); F.walletsTo = 0;
   assert.deepEqual([F.db.grades.get(old).upWon, F.db.results.get(old)?.official, F.settleAsked], [1, true, [old]]);
   assert.equal(F.db.grades.get(stale).upWon, null);
   F.db.grades.clear(); F.settled = {};

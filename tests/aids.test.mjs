@@ -150,30 +150,31 @@ assert.deepEqual(pastCount({ t0: 570, end: 600, paths: [[1], [1]], settle: [7, 5
 assert.deepEqual(pastCount({ t0: 570, end: 600, paths: [[1]], settle: [5] }, 4), { up: 1, n: 1 }); // no locked average yet: the line alone
 assert.deepEqual([pastCount({ paths: [] }, 4), pastCount(null, 4), pastCount({ paths: [[1, 5]], settle: [5] }, null)], [null, null, null]);
 
-// Finish score on known readings
-const fin = { btc: 45125, ptb: 45182, sig: 3.67, tau: 500, walls: 1.1e6, flow: { buy: 1.3e6, sell: 0.9e6, secs: 119 }, past: { up: 2, n: 8 } };
+// The Reading's lines on known readings
+const bet = (net, n, nd = 0, rated = 0, skill = 0) => ({ n, nd, rated, net, skill, cols: [0, 0, 0] });
+const fin = { btc: 45125, ptb: 45182, sig: 3.67, tau: 500, bets: { T: 200, span: 'so far in this window', intl: bet(-1240, 6, 2, 4, -300), us: null }, flow: { buy: 1.3e6, sell: 0.9e6, secs: 119 }, past: { up: 2, n: 8 } };
 const fs = finishScore(fin);
 const v1 = 2 * Phi(zScore({ S: 45125, K: 45182, sigma: 3.67 / 45125, tau: 500 })) - 1;
-const v = [v1, -0.55, 0.4 / 2.2, -0.5];
+const v = [v1, -1, 0.4 / 2.2, -0.5];
 fs.v.forEach((x, i) => near(x, v[i], 1e-9));
-assert.deepEqual([fs.side, fs.score], ['down', Math.round(50 + 50 * Math.abs(v.reduce((s, x) => s + x, 0) / 4))]);
 assert.deepEqual(fs.rows, [
-  ['Gap vs typical move', 'down', `BTC is $57 below the price to beat. A typical move in the time left is about $${Math.round(3.67 * Math.sqrt(effSeconds(500)))}.`],
-  ['Walls in the way', 'down', '$1.1M of sell orders sit between BTC and the price to beat.'],
-  ['Buyers vs sellers', 'up', '59% of the $2.2M of BTC traded in the last 2 minutes was bought at the asking price, so buyers are pushing.'],
-  ['Past charts', 'down', '6 of 8 similar past charts finished Down.'],
+  ['Gap vs typical move', 'down', `BTC is $57 below the price to beat. A typical move in the time left is about $${Math.round(3.67 * Math.sqrt(effSeconds(500)))}.`, null],
+  ['Big bets', 'down', "On the main site so far in this window, Down leads by $1,240 in 6 bets of $200 or more, 2 on the underdog. Weighed by each wallet's record, it leans Down.", 'Down $1,240'],
+  ['Buyers vs sellers', 'up', '59% of the $2.2M of BTC traded in the last 2 minutes was bought at the asking price, so buyers are pushing.', null],
+  ['Past charts', 'down', '6 of 8 similar past charts finished Down.', null],
 ]);
-const up = finishScore({ ...fin, btc: 45240, walls: null, flow: null, past: { up: 7, n: 8 } });
-assert.deepEqual([up.side, up.rows[1], up.rows[2][1], up.rows[2][2], up.rows[3][1]],
-  ['up', ['Walls in the way', 'flat', 'The order book is not connected.'], 'flat', 'The trade feed is not connected.', 'up']);
-assert.equal(finishScore({ ...fin, walls: 0 }).rows[1][2], 'No big orders sit between BTC and the price to beat.');
-assert.equal(finishScore({ ...fin, btc: 45182, walls: 0, flow: { buy: 1e6, sell: 1e6, secs: 120 }, past: { up: 4, n: 8 } }).score, 50); // all level
-assert.deepEqual(finishScore({ ...fin, past: { up: 4, n: 8 } }).rows[3], ['Past charts', 'flat', 'Similar past charts split 4 and 4.']);
-assert.deepEqual(finishScore({ ...fin, past: { up: 5, n: 8 } }).rows[3], ['Past charts', 'up', '5 of 8 similar past charts finished Up.']);
-assert.deepEqual(finishScore({ ...fin, past: null }).rows[3], ['Past charts', 'flat', 'No past charts yet.']);
-assert.equal(finishScore({ ...fin, walls: 999600 }).rows[1][2], '$1.0M of sell orders sit between BTC and the price to beat.');
+const up = finishScore({ ...fin, btc: 45240, bets: null, flow: null, past: { up: 7, n: 8 } });
+assert.deepEqual([up.rows[1], up.rows[2][1], up.rows[2][2], up.rows[3][1]],
+  [['Big bets', 'flat', 'The big bets feed is not connected.', null], 'flat', 'The trade feed is not connected.', 'up']);
+assert.deepEqual(finishScore({ ...fin, bets: { T: 500, intl: bet(0, 0), us: null } }).rows[1].slice(2), ['No bets of $500 or more so far.', null]);
+// both sites; one bet; nobody rated; the net is the two sites together
+assert.deepEqual(finishScore({ ...fin, bets: { T: 200, span: 'in the last 3 minutes', intl: bet(250, 1), us: bet(-400, 2, 1) } }).rows[1].slice(1),
+  ['down', 'On the main site in the last 3 minutes, Up leads by $250 in 1 bet of $200 or more. On Polymarket US, Down leads by $400 in 2 bets, 1 on the underdog.', 'Down $150']);
+assert.deepEqual(finishScore({ ...fin, past: { up: 4, n: 8 } }).rows[3], ['Past charts', 'flat', 'Similar past charts split 4 and 4.', null]);
+assert.deepEqual(finishScore({ ...fin, past: { up: 5, n: 8 } }).rows[3], ['Past charts', 'up', '5 of 8 similar past charts finished Up.', null]);
+assert.deepEqual(finishScore({ ...fin, past: null }).rows[3], ['Past charts', 'flat', 'No past charts yet.', null]);
 // buyers vs sellers: sellers ahead over a short span; a long span in minutes; a 55/45 split or closer is even; level under a minute
-const row3 = (flow) => { const f = finishScore({ ...fin, flow }); return [...f.rows[2].slice(1), f.v[2]]; };
+const row3 = (flow) => { const f = finishScore({ ...fin, flow }); return [...f.rows[2].slice(1, 3), f.v[2]]; };
 assert.deepEqual(row3({ buy: 2e5, sell: 6e5, secs: 62 }), ['down', '75% of the $800K of BTC traded in the last 60 seconds was sold at the bid, so sellers are pushing.', -0.5]);
 assert.deepEqual(row3({ buy: 1.05e6, sell: 0.95e6, secs: 120 }).slice(0, 2), ['flat', 'Buying and selling are about even: $2.0M of BTC traded in the last 2 minutes.']);
 assert.deepEqual(row3({ buy: 9e5, sell: 1e5, secs: 55 }), ['flat', 'Counting buyers and sellers: it needs a minute of trades after the deck opens.', 0]);

@@ -367,12 +367,13 @@ export function buildDashState(model) {
   };
 }
 
-// The Finish score's live record per window length (plan §3.4): grades with a result; a score of 50 leans nowhere.
+// The Reading's live record per window length (plan §3.4): grades with a result; a score of 50 leans nowhere. Only grades
+// of the needle as it is now (v 2, the charts' own chance since 2026-12-16): the older needle sat on the market's odds.
 // right: the score's side won; market: the market's favorite at the checkpoint (Up chance ≥ 50%) won.
 export function finishRecord(rows) {
   const r4 = (k, n) => (n ? Math.round((k / n) * 1e4) / 1e4 : null);
   return Object.fromEntries(['5m', '15m'].map((h) => {
-    const xs = rows.filter((g) => g.horizon === h && g.upWon != null && g.finish?.score !== 50);
+    const xs = rows.filter((g) => g.horizon === h && g.upWon != null && g.finish?.v === 2 && g.finish.score !== 50);
     const right = xs.filter((g) => g.finish.side === (g.upWon ? 'up' : 'down')).length;
     const market = xs.filter((g) => (g.finish.marketUp >= 0.5) === !!g.upWon).length;
     return [h, { n: xs.length, right: r4(right, xs.length), market: r4(market, xs.length) }];
