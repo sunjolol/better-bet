@@ -189,7 +189,6 @@ export function baseRatesOf(hist, theta, volByHour = null) {
         }
       });
     }
-    const r4 = (x) => Math.round(x * 1e4) / 1e4;
     const cells = [...agg.values()].sort((p, q) => p.m - q.m || p.b - q.b).map((c) => ({
       minLeft: c.m, askLo: (c.b * 5) / 100, n: c.n, win: r4(c.win / c.n), evHold: r4(c.hold / c.n),
       touchFloor: Object.fromEntries(TARGETS.filter((X) => X > (c.b * 5) / 100 + 0.05).map((X) => [X.toFixed(2), r4((c.touch[X] ?? 0) / c.n)])),
@@ -206,4 +205,75 @@ export function asFile(file, live = []) {
     if (file?.[hz]) out[hz] = { ...file[hz], n: H[hz].windows.length, from: H[hz].from, to: H[hz].to, live: H[hz].live, w: H[hz].windows.map((w) => [w.start, w.upWon, w.ptb, w.rows]) };
   }
   return out;
+}
+
+// ---------- the aids' records, the cone's width and typical move by hour ----------
+const r4 = (x) => Math.round(x * 1e4) / 1e4;
+const HZS = ['15m', '5m'];
+
+// Waves' and Project's records (the panel's tips): the bundled ones (data/aid-records.json) pooled with every watched
+// window that has a result and was graded after its close (engine/main.js aidHalves; aids.js gradeHalf).
+export function aidRecordsOf(file, live = []) {
+  const out = { waves: {}, project: {} };
+  for (const hz of HZS) {
+    const w0 = file?.waves?.[hz], p0 = file?.project?.[hz], wn = w0?.n ?? 0, pn = p0?.n ?? 0, pk = p0?.picks ?? 0;
+    const W = { n: wn, hit: (w0?.hit ?? 0) * wn, luck: (w0?.luck ?? 0) * wn, from: w0?.from ?? null, to: w0?.to ?? null };
+    const P = { n: pn, inside: (p0?.inside ?? 0) * pn, picks: pk, right: (p0?.right ?? 0) * pk, side: (p0?.side ?? 0) * pk, from: p0?.from ?? null, to: p0?.to ?? null };
+    const span = (R, d) => { if (!R.from || d < R.from) R.from = d; if (!R.to || d > R.to) R.to = d; };
+    for (const x of live) {
+      const a = x.aid;
+      if (x.hz !== hz || x.upWon == null || !a) continue;
+      const d = iso(x.start);
+      if (a.wave) { W.n++; W.hit += a.wave[0]; W.luck += a.wave[1]; span(W, d); }
+      if (a.inside != null) { P.n++; P.inside += a.inside; span(P, d); }
+      if (a.lines != null && a.lines * 2 !== LINES) { P.picks++; P.right += +((a.lines * 2 > LINES) === !!x.upWon); P.side += +(!!a.above === !!x.upWon); }
+    }
+    out.waves[hz] = W.n ? { n: W.n, hit: r4(W.hit / W.n), luck: r4(W.luck / W.n), from: W.from, to: W.to } : null;
+    out.project[hz] = P.n ? { n: P.n, inside: r4(P.inside / P.n), picks: P.picks, right: P.picks ? r4(P.right / P.picks) : null,
+      side: P.picks ? r4(P.side / P.picks) : null, from: P.from, to: P.to } : null;
+  }
+  return out;
+}
+
+// The cone shows where BTC stayed 8 times in 10, so its width is the multiple of σ$·√Δt that held 80% of the 5 s points
+// of second halves so far: the bundled counts (aid-records.json cone: points by z rounded up to 0.01, the last slot
+// holding everything at or past it) plus every graded watched window's points (z × 100, rounded up). null with none.
+export const zKey = (z) => Math.max(0, Math.ceil(z * 100 - 1e-9)); // − 1e-9: 1.2 is 120, not 121 by float error
+export function coneWidthOf(counts, liveKeys = []) {
+  const c = counts?.length ? counts.slice() : Array(401).fill(0);
+  for (const k of liveKeys) c[Math.min(k, c.length - 1)]++;
+  const total = c.reduce((s, x) => s + x, 0);
+  let cum = 0;
+  for (let k = 0; k < c.length; k++) if (total && (cum += c[k]) >= 0.8 * total) return k / 100;
+  return null;
+}
+export const conesOf = (file, live = []) => Object.fromEntries(HZS.map((hz) => [hz,
+  coneWidthOf(file?.cone?.[hz]?.counts, live.flatMap((x) => (x.hz === hz && x.upWon != null && x.aid?.z ? x.aid.z : [])))]));
+
+// Typical move by hour (aids.js sigUsd's stand-in while the live σ has too few minutes): σ per second of one UTC hour h
+// of a 5 s grid (G[i] at T0 + 5i, T0 ≡ 4 mod 5), from the 60 one-minute log returns that end inside it, with at least 45
+// of them present: the rule base-rates.json's figures were made with (research/base_rates.py). null with fewer.
+export function hourSigma(T0, G, h) {
+  const r = [];
+  for (let k = 0; k < 60; k++) {
+    const i = (h - 56 + 60 * k - T0) / 5, a = G[i], b = G[i + 12];
+    if (a > 0 && b > 0) r.push(Math.log(b / a));
+  }
+  if (r.length < 45) return null;
+  const m = r.reduce((s, x) => s + x, 0) / r.length;
+  return Math.sqrt(r.reduce((s, x) => s + (x - m) ** 2, 0) / r.length / 60);
+}
+// every whole hour of a grid -> Map(hour start -> σ)
+export function hoursOf(T0, G) {
+  const out = new Map();
+  for (let h = Math.ceil(T0 / 3600) * 3600; h + 3600 <= T0 + 5 * G.length; h += 3600) { const s = hourSigma(T0, G, h); if (s != null) out.set(h, s); }
+  return out;
+}
+// Map(hour start -> σ) -> { weekday: [24], weekend: [24] }: the median of each UTC hour's σ over every weekday or weekend
+// day so far; an hour of the day with none keeps the shipped figure (fallback, base-rates.json volByHour)
+export function volByHourOf(hours, fallback = null) {
+  const by = { weekday: Array.from({ length: 24 }, () => []), weekend: Array.from({ length: 24 }, () => []) };
+  for (const [h, s] of hours) { const d = new Date(h * 1000), wd = d.getUTCDay(); by[wd === 0 || wd === 6 ? 'weekend' : 'weekday'][d.getUTCHours()].push(s); }
+  const med = (a) => { const b = a.slice().sort((x, y) => x - y), k = b.length >> 1; return b.length % 2 ? b[k] : (b[k - 1] + b[k]) / 2; };
+  return Object.fromEntries(Object.entries(by).map(([k, a]) => [k, a.map((v, i) => (v.length ? Math.round(med(v) * 1e8) / 1e8 : fallback?.[k]?.[i] ?? null))]));
 }

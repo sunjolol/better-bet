@@ -186,6 +186,7 @@ export function wavesAt(grid, { start, end, sig, now }) {
 // better than a coin flip, so the cone is centered on BTC now; its width is the part this chart's recent swings get right.
 // CONE, by window length: the multiple of σ$·√Δt (σ$ blended from the last 15 minutes and the trailing hour) holding 80%
 // of the 5 s points of second halves in the first half of Oct 13 – Dec 12 (the second half: 1.17 in 15m, 1.07 in 5m).
+// Only a fallback: the engine passes `width`, learned from every window so far (engine/history.js coneWidthOf).
 const CONE = { 900: 1.21, 300: 1.11 }, SPAN = 15, AHEAD = 196, APART = 180; // AHEAD: 5 s points kept after a library moment (16 min + slack)
 export const LINES = 7; // past-chart lines: an odd count, so their majority never ties (the user's pick, 2026-12-16)
 
@@ -223,7 +224,7 @@ export function matches(lib, q, M, sp, L) {
 // 15 minutes before `now`; sig: σ$ over the trailing hour; lib: pastLibrary() or null (no lines). The lines are matched at
 // the newest whole minute of the grid (≡ 4 mod 60, the library's spacing) and carried on from there to the anchor, so
 // they change once a minute, not on every price.
-export function projectAt({ start, end, step, grid, sig, now, live = null, lib = null }) {
+export function projectAt({ start, end, step, grid, sig, now, live = null, lib = null, width = null }) {
   const L = end - start, g = grid.filter((p) => p.t <= now), a = live ?? g.at(-1);
   if (!a || !(sig > 0) || a.t >= end) return null;
   const px = new Map(g.map((p) => [p.t, p.px])), last = g.at(-1)?.t, M = last == null ? null : last - ((((last - 4) % 60) + 60) % 60);
@@ -237,11 +238,11 @@ export function projectAt({ start, end, step, grid, sig, now, live = null, lib =
     const Gi = (x) => { const f = Math.floor(x); return G[f] + (G[f + 1] - G[f]) * (x - f); };
     paths = matches(lib, q, M, sp, L).map((c) => idx.map((k) => r1(a.px + (sig / sg[c]) * (Gi(at[c] + o + k / 5) - Gi(at[c] + o)))));
   }
-  const band = (k) => (CONE[L] ?? 1.2816) * sb * Math.sqrt(k);
+  const W = width ?? CONE[L] ?? 1.2816, band = (k) => W * sb * Math.sqrt(k);
   // settle: each line's average over the window's final 60 s (its points from end − 60 on; in the final minute, all of
   // them), as Polymarket settles on the 60 s average and not on the last price
   const tail = idx.flatMap((k, j) => (k >= N - 60 ? [j] : [])), settle = paths.map((l) => r1(tail.reduce((s, j) => s + l[j], 0) / tail.length));
-  return { t0: a.t, end, step, center: idx.map(() => r2(a.px)), lo: idx.map((k) => r2(a.px - band(k))), hi: idx.map((k) => r2(a.px + band(k))), paths, settle };
+  return { t0: a.t, end, step, sb, width: W, center: idx.map(() => r2(a.px)), lo: idx.map((k) => r2(a.px - band(k))), hi: idx.map((k) => r2(a.px + band(k))), paths, settle };
 }
 
 // How many of the past-chart lines settle at or above the price to beat: { up, n }, or null without lines or a price to
@@ -302,4 +303,26 @@ export function gradeWaves(target, grid, at, end) {
   return { hit, mirror, luck: (hit + mirror) / 2 };
 }
 
-// Project's record (the cone's hold, the past charts' majority) is graded in research/aid_records.mjs.
+// ---------- the aids' records ----------
+// Graded the same way on the bundled history (research/aid_records.mjs) and on every window the engine watches
+// (engine/main.js aidHalves), then pooled in engine/history.js.
+
+// The reading at half-time (start + L/2) that the records grade: Waves' box, Project's cone and its past charts, on the
+// 5 s grid with the cone's points 5 s apart. grid: gridOf points from 16 minutes before half-time on (Project's
+// look-back); null without a grid price in the 5 s up to half-time.
+export function halfTimeOf({ start, end, ptb, grid, sig, lib = null, width = null }) {
+  const half = start + (end - start) / 2, a = grid.filter((p) => p.t <= half).at(-1);
+  if (!a || a.t < half - 5) return null;
+  const w = wavesAt(grid, { start, end, sig, now: half }), p = projectAt({ start, end, step: 5, grid, sig, now: half, lib, width });
+  const c = pastCount(p, ptb);
+  return { half, end, t0: a.t, px: a.px, box: w?.target ?? null, sb: p?.sb ?? null, width: p?.width ?? null, lines: c?.n === LINES ? c.up : null, above: +(a.px >= ptb) };
+}
+
+// Grades a half-time reading after the close. grid: gridOf points from h.t0 to the close. wave: [hit, luck] (gradeWaves)
+// or null without a box; z: each later 5 s point's distance from BTC at half-time in cone units (σ$·√Δt), which size the
+// cone; inside: the share of them within the width the cone was drawn at.
+export function gradeHalf(h, grid) {
+  const g = h.box ? gradeWaves(h.box, grid, h.half, h.end) : null, z = [];
+  if (h.sb > 0) for (const p of grid) if (p.t > h.t0 && p.t <= h.end) z.push(Math.abs(p.px - h.px) / (h.sb * Math.sqrt(p.t - h.t0)));
+  return { wave: g && [g.hit, g.luck], z, inside: z.length ? z.filter((v) => v <= h.width).length / z.length : null };
+}

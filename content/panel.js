@@ -115,13 +115,13 @@
     }
 
     // the two reading-aid keys (BTC only; the engine sends aids null otherwise); icon only in a narrow panel. Their past
-    // record (fixed history, data/aid-records.json) sits in the tip: it never changes during a window, so it has no row.
+    // record (data/aid-records.json plus every graded watched window) sits in the tip: it never changes during a window, so it has no row.
     function aidKeys(s) {
       if (!s.aids) return '';
-      const R = s.aids.record ?? {}, pc = (v) => `${Math.round(v * 100)}%`, w = R.waves, p = R.project;
+      const R = s.aids.record ?? {}, pc = (v) => `${Math.round(v * 100)}%`, w = R.waves, p = R.project, n = (x) => x.toLocaleString('en-US');
       const T = {
-        waves: `Waves\nNumbers this window's swings and draws the box Elliott rules give for the next one. ${w ? `In past windows it hit its target ${pc(w.hit)} of the time; a random target hit ${pc(w.luck)}.` : 'Its past record is not available.'}`,
-        project: `Project\nThe cone shows where BTC stayed 8 times in 10, sized to this chart's swings. ${p ? `The past charts' majority picked the winner ${pc(p.right)} of the time. BTC's side at half-time won ${pc(p.side)}.` : 'Its past record is not available.'}`,
+        waves: `Waves\nNumbers this window's swings and draws the box Elliott rules give for the next one. ${w ? `In ${n(w.n)} past windows it hit its target ${pc(w.hit)} of the time; a random target hit ${pc(w.luck)}.` : 'Its past record is not available.'}`,
+        project: `Project\nThe cone shows where BTC stayed 8 times in 10, sized to this chart's swings. ${p?.picks ? `In ${n(p.picks)} past windows the past charts' majority picked the winner ${pc(p.right)} of the time. BTC's side at half-time won ${pc(p.side)}.` : 'Its past record is not available.'}`,
       };
       const key = (k, c, name) => `<button class="ak ${c}" data-act="aid" data-arg="${k}" aria-pressed="${!!ui.aids[k]}" aria-label="${name}"${tip(T[k])}>${I(k, 14)}<span class="ak-l">${name}</span><i></i></button>`;
       return `${key('waves', 'w', 'Waves')}${key('project', 'p', 'Project')}<span class="hd-sep"></span>`;

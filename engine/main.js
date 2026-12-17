@@ -17,8 +17,8 @@ import { positionOf } from './position.js';
 import { initialGuard, evaluate, applyAction } from './guardrails.js';
 import * as alerts from './alerts.js';
 import { marketFor, watchOf, isView, hasAids, buildPanelState, buildDashState, sidesOf, upChanceOf, valueFor, ptbOf, phaseOf, lockInOf, finishRecord } from './state.js';
-import { gridOf, minutePoints, sigUsd, wavesAt, projectAt, pastLibrary, pastCount, finishScore, FLOW_MIN, LINES } from './aids.js';
-import { readingChance } from './history.js';
+import { gridOf, minutePoints, sigUsd, wavesAt, projectAt, pastLibrary, pastCount, finishScore, halfTimeOf, gradeHalf, FLOW_MIN, LINES } from './aids.js';
+import { readingChance, hourSigma, zKey } from './history.js';
 import { fee } from '../lib/math.js';
 import { createSpotFeeds } from './spot.js';
 import { createBigTrades, LEAD, ROW, BAND_ROWS } from './book.js';
@@ -305,7 +305,7 @@ function updateAids(m, nowSec) {
   // from 16 min back at least: Project's last-15-min swing and the half-window its lines are matched on
   const now = Math.min(Math.floor(nowSec), m.end), grid = gridOf(s, Math.min(m.start - LEAD, now - 960), now);
   const sig = sigUsd(ix.sigma, last.px, model.rates?.volByHour, nowSec), step = Math.ceil((m.end - m.start) / 150); // chartOf's step
-  const project = projectAt({ start: m.start, end: m.end, step, grid, sig, now, live: last.t < m.end ? last : null, lib: model.past });
+  const project = projectAt({ start: m.start, end: m.end, step, grid, sig, now, live: last.t < m.end ? last : null, lib: model.past, width: coneOf(m.horizon) });
   model.aids[m.slug] = { t: last.t, px: last.px, sigma: ix.sigma, done: nowSec >= m.end, waves: wavesAt(grid, { start: m.start, end: m.end, sig, now }), project };
 }
 
@@ -640,6 +640,84 @@ function logHistory(ms, nowSec) {
     db.put('history', w).catch(report('history'));
   }
 }
+// ---------- the past-price grid: Project's past charts and typical move by hour (engine/history.js) ----------
+// data/past-btc.bin (the bundled 60 days) plus every hour of BTC the extension has seen since: IndexedDB 'grid', one
+// record per UTC hour h holding its 720 5 s points (h + 4 + 5i, NaN where none). Project's library of past moments is
+// rebuilt from it once an hour (about a quarter second on the bundled days), and each finished hour's σ goes to meta
+// 'volHours', which the learning step turns into the typical move by hour.
+const GRID_PAD = 17280; // the grid grows a day of 5 s points at a time
+let pastGrid = null, gridNext = 0, volHours = {}, hoursVersion = 0;
+const gridAt = (t) => (t - pastGrid.T0) / 5, hourOf = (t) => t - (t % 3600);
+const coneOf = (hz) => model.learned?.cone?.[hz] ?? model.aidRecords?.cone?.[hz]?.width ?? null; // null: aids.js CONE
+function buildGrid(bin, chunks, nowSec) {
+  const T0 = bin ? new Float64Array(bin, 0, 1)[0] : (chunks[0]?.h ?? hourOf(Math.floor(nowSec) - KEEP_SAMPLES_S)) + 4;
+  const G = new Float32Array(Math.ceil((nowSec - T0) / 5) + GRID_PAD).fill(NaN);
+  if (bin) G.set(new Float32Array(bin, 8));
+  pastGrid = { T0, G };
+  for (const c of chunks) if (gridAt(c.h + 4) >= 0) G.set(c.px, gridAt(c.h + 4));
+  let added = false; // an hour that finished while the engine was down
+  for (const c of chunks) if (volHours[c.h] == null && c.h + 3600 <= nowSec) { const s = hourSigma(T0, G, c.h); if (s != null) { volHours[c.h] = s; added = true; } }
+  if (added) db.put('meta', { k: 'volHours', v: volHours }).catch(report('grid'));
+  rebuildLibrary();
+}
+function rebuildLibrary() {
+  const lib = pastLibrary(pastGrid.T0, pastGrid.G);
+  model.past = lib.at.length ? lib : null; // no complete moment yet (the public copy's first hours): no lines, as without the file
+}
+// once a minute: the new 5 s points of the BTC index, saved by hour; a finished hour gets its σ and the library its moments
+function logGrid(nowSec) {
+  const s = model.index.btc?.samples, sec = Math.floor(nowSec);
+  if (!pastGrid || !s?.length) return;
+  const pts = gridOf(s, Math.max(gridNext, sec - KEEP_SAMPLES_S), sec).filter((p) => p.t >= pastGrid.T0);
+  if (!pts.length) return;
+  const hours = new Set();
+  let rebuild = false;
+  for (const p of pts) {
+    if (gridAt(p.t) >= pastGrid.G.length) { const G = new Float32Array(gridAt(p.t) + GRID_PAD).fill(NaN); G.set(pastGrid.G); pastGrid.G = G; rebuild = true; }
+    pastGrid.G[gridAt(p.t)] = p.px; hours.add(hourOf(p.t));
+  }
+  gridNext = pts.at(-1).t + 5;
+  db.put('grid', [...hours].map((h) => ({ h, px: pastGrid.G.slice(gridAt(h + 4), gridAt(h + 4) + 720) }))).catch(report('grid'));
+  for (const h of hours) {
+    if (h + 3600 > sec || volHours[h] != null) continue;
+    const v = hourSigma(pastGrid.T0, pastGrid.G, h);
+    if (v != null) { volHours[h] = v; hoursVersion++; db.put('meta', { k: 'volHours', v: volHours }).catch(report('grid')); }
+    rebuild = true;
+  }
+  if (rebuild) rebuildLibrary();
+}
+
+// ---------- the aids' records: every watched BTC window graded as research/aid_records.mjs grades the bundled ones ----------
+const halves = new Map(); // slug -> half-time reading (aids.js halfTimeOf), or {end, none} without one, until the close
+function aidHalves(ms, nowSec) {
+  const ix = model.index.btc, s = ix?.samples ?? [], last = s.at(-1), sec = Math.floor(nowSec);
+  if (!last) return;
+  for (const m of ms) {
+    if (m.asset !== 'btc' || (m.horizon !== '5m' && m.horizon !== '15m') || halves.has(m.slug)) continue;
+    const half = m.start + (m.end - m.start) / 2;
+    if (sec < half || sec > half + 5 || last.t < half) continue; // at half-time, once a price from it on has come in
+    const { ptb, projected } = ptbOf(ix, m, 'live', nowSec), grid = gridOf(s, half - 960, half), a = grid.at(-1);
+    const sig = a && ptb != null && !projected ? sigUsd(sigmaFrom(minutePoints(s, half)), a.px, model.rates?.volByHour, half) : null;
+    const h = sig && halfTimeOf({ start: m.start, end: m.end, ptb, grid, sig, lib: model.past, width: coneOf(m.horizon) });
+    halves.set(m.slug, h || { end: m.end, none: true });
+  }
+  for (const [slug, h] of halves) {
+    if (sec > h.end + 60 || (h.none && sec >= h.end)) { halves.delete(slug); continue; } // no price reached the close in a minute: no grade
+    if (h.none || last.t <= h.end) continue; // wait for a price past the close, so the last 5 s point is final
+    halves.delete(slug);
+    const g = gradeHalf(h, gridOf(s, h.t0, h.end));
+    saveAid(slug, { wave: g.wave, inside: g.inside == null ? null : Math.round(g.inside * 1e4) / 1e4, z: g.z.map((z) => Math.min(400, zKey(z))), lines: h.lines, above: h.above })
+      .catch(report('history'));
+  }
+}
+async function saveAid(slug, aid) {
+  const w = hist.get(slug) ?? (await db.get('history', slug));
+  if (!w) return; // no minute of this window was recorded (no live book): nothing to attach the grade to
+  w.aid = aid;
+  await db.put('history', w);
+  if (w.upWon != null) histVersion++; // already settled: relearn now (completeHistory does it otherwise)
+}
+
 function completeHistory(slug, upWon) {
   const w = hist.get(slug);
   if (!w || w.upWon != null || upWon == null) return;
@@ -652,7 +730,7 @@ function completeHistory(slug, upWon) {
 // rate change (the snipe figures and base rates only). One job at a time; a change during a job runs one more after it.
 let learnWorker = null, learning = false, learnedKey = null, fitVersion = -1;
 function learnStep() {
-  const key = JSON.stringify([model.settings.value, model.theta.value, histVersion]);
+  const key = JSON.stringify([model.settings.value, model.theta.value, histVersion, hoursVersion]);
   if (learning || key === learnedKey || typeof Worker === 'undefined') return; // no Worker: the Node tests
   const fits = fitVersion !== histVersion || !model.learned?.fits, v = histVersion;
   learning = true;
@@ -662,13 +740,13 @@ function learnStep() {
     if (!data.ok) return report('learn')(data.error);
     const out = data.out, prev = model.learned;
     if (fits) fitVersion = v;
-    model.learned = { fits: out.fits ?? prev?.fits ?? null, snipes: out.snipes, hist: out.hist, at: Date.now() };
-    model.rates = { ...out.rates, volByHour: model.rates?.volByHour ?? out.rates.volByHour };
+    model.learned = { fits: out.fits ?? prev?.fits ?? null, snipes: out.snipes, hist: out.hist, records: out.records, cone: out.cone, at: Date.now() };
+    model.rates = out.rates;
     model.dataVersion++;
     db.put('meta', [{ k: 'learned', v: model.learned }, { k: 'baseRates', v: model.rates }]).catch(report('learned'));
   };
   learnWorker.onerror = (e) => { learning = false; learnedKey = key; report('learn')(e.message); };
-  try { learnWorker.postMessage({ rules: model.settings.value, theta: model.theta.value, volByHour: model.rates?.volByHour ?? null, fits }); }
+  try { learnWorker.postMessage({ rules: model.settings.value, theta: model.theta.value, fits }); }
   catch (e) { learning = false; learnedKey = key; report('learn')(e); } // the last figures stay; the next change tries again
 }
 const snipes = new Set(); // slugs already logged; one row per window, at its first value buy on the live book
@@ -796,7 +874,11 @@ function tick() {
     model.lightUp = candles.signals(model.now);
     if (newSecond) logSnipes(panels, nowSec);
   }
-  if (newSecond) { logHistory(new Map(shown.map(([, m]) => [m.slug, m])).values(), nowSec); learnStep(); }
+  if (newSecond) {
+    const ms = [...new Map(shown.map(([, m]) => [m.slug, m])).values()];
+    logHistory(ms, nowSec); aidHalves(ms, nowSec); learnStep();
+  }
+  if (newSecond && (!gridNext || every('grid', 60e3))) logGrid(nowSec); // at once until the first points are in, then once a minute
   if (every('sigma', 60e3)) for (const a of watch.assets) updateSigma(a, second);
   if (every('prune', 60e3)) prune(new Set(watch.slugs), nowSec);
 }
@@ -841,7 +923,7 @@ async function loadSettings() {
 }
 
 async function boot() {
-  const [settings, rates, fills, resolutions, results, guardRow, targetsRow, s, signedStop, recMeta, recWarned, snipeRows, fillsV, gradeRows, aidRecords, pastBin, learnedRow, ratesRow, histRows] = await Promise.all([
+  const [settings, rates, fills, resolutions, results, guardRow, targetsRow, s, signedStop, recMeta, recWarned, snipeRows, fillsV, gradeRows, aidRecords, pastBin, learnedRow, ratesRow, histRows, gridRows, volRow] = await Promise.all([
     loadSettings(),
     fetch(new URL('../data/base-rates.json', import.meta.url)).then((r) => r.json()),
     db.getAll('fills'), db.getAll('resolutions'), db.getAll('results'), db.get('meta', 'guard'), db.get('meta', 'targets'), loadSigner(engineNow),
@@ -854,18 +936,21 @@ async function boot() {
     // the last fit and base rates the history gave, so the needle and Share value use them before this session relearns
     db.get('meta', 'learned'), db.get('meta', 'baseRates'),
     db.getAll('history', { index: 'start', range: globalThis.IDBKeyRange?.lowerBound(Math.floor(Date.now() / 1000) - DAY_S) }), // a day back, as the grades
+    // shortcut: every saved hour is read at start-up (about 25 MB a year of watching); past a few years, read the last year only
+    db.getAll('grid'), db.get('meta', 'volHours'),
   ]);
   recorder.boot(recMeta?.v ?? null); // the engine gap from the last flush to now
   recWarnedAt = recWarned?.v ?? null;
   for (const r of snipeRows) snipes.add(r.slug);
   const nowSec = Date.now() / 1000, keep = new Set([...fills.map((f) => f.slug), ...snipes]);
-  Object.assign(model, { settings: withDefaults(settings), rates: ratesRow?.v ? { ...ratesRow.v, volByHour: rates.volByHour } : rates, fills, resolutions, learned: learnedRow?.v ?? null });
+  Object.assign(model, { settings: withDefaults(settings), rates: ratesRow?.v ?? rates, fills, resolutions, learned: learnedRow?.v ?? null });
   for (const w of histRows) if (w.upWon == null) hist.set(w.slug, w);
   model.results = Object.fromEntries(results.filter((r) => !staleResult(r, keep, Date.now()))
     .map(({ slug, upWon, closeAvg, ptb, official }) => [slug, { upWon, closeAvg, ptb, official }]));
   model.guard = guardRow?.v ?? initialGuard(fmt.dayKey(Date.now()));
   model.aidRecords = aidRecords;
-  model.past = pastBin ? pastLibrary(new Float64Array(pastBin, 0, 1)[0], new Float32Array(pastBin, 8)) : null;
+  volHours = volRow?.v ?? {};
+  buildGrid(pastBin, gridRows, nowSec);
   for (const g of gradeRows) grades.set(g.slug, g);
   model.finishRec = finishRecord(gradeRows);
   for (const g of gradeRows) completeGrade(g.slug, model.results[g.slug]?.upWon); // a result that came in while the engine was down

@@ -11,7 +11,7 @@ import { effSeconds } from '../lib/math.js';
 
 const F = globalThis.__fake = { db: {}, key: true, status: 200, signed: [], signNow: [], workers: [], reloads: 0, swFails: 0, settings: null, errors: [], index: [], notes: [], sockets: [], wsOpen: false, candles: false, settled: {}, settleAsked: [] };
 const FAKES = {
-  'fake:db': `const KEY = { resolutions: 'slug', results: 'slug', tags: 'slug', meta: 'k', rec: 'k', recgaps: 'from', recclock: 'at', snipes: 'slug', grades: 'slug' }, S = globalThis.__fake.db, st = (n) => (S[n] ??= new Map());
+  'fake:db': `const KEY = { resolutions: 'slug', results: 'slug', tags: 'slug', meta: 'k', rec: 'k', recgaps: 'from', recclock: 'at', snipes: 'slug', grades: 'slug', history: 'slug', grid: 'h' }, S = globalThis.__fake.db, st = (n) => (S[n] ??= new Map());
     export const get = async (s, k) => st(s).get(k);
     export const getAll = async (s) => [...st(s).values()];
     export const put = async (s, rows) => { for (const r of [rows].flat()) st(s).set(r[KEY[s] ?? 'id'], r); };
@@ -259,6 +259,14 @@ const signedStop = () => F.db.meta?.get('signedStop');
   const ps = panel.last();
   assert.ok(ps.aids.project?.center.length > 1 && ps.aids.project.hi.at(-1) > ps.aids.project.center[0], 'a live cone');
   assert.deepEqual(ps.aids.record, { waves: JSON.parse(AID_RECORDS).waves['5m'], project: JSON.parse(AID_RECORDS).project['5m'] });
+  assert.equal(ps.aids.project.width, JSON.parse(AID_RECORDS).cone['5m'].width, 'the cone at the shipped width until the learning step answers');
+  // the grid: each UTC hour of BTC's 5 s points the index has given, saved for Project's past charts and the typical move
+  const hours = [...(F.db.grid?.values() ?? [])];
+  assert.ok(hours.length >= 1 && hours.every((c) => c.h % 3600 === 0 && c.px.length === 720), 'hour records');
+  const pts = hours.flatMap((c) => [...c.px].map((px, i) => [c.h + 4 + 5 * i, px])).filter(([, px]) => px === px);
+  // a point at T holds the candle labelled T − 4 (its close), the backfilled hour; a live point the newest candle then
+  const close = (t) => 45000 + 40 * Math.sin(t / 97) + 15 * Math.sin(t / 23), ok = ([t, px]) => [4, 9, 14].some((d) => Math.abs(px - close(t - d)) < 0.01);
+  assert.ok(pts.length > 600 && pts.every(ok), 'the index closes on their 5 s points');
   const eth = `https://polymarket.us/event/${pageSlugOf('eth', '5m', start)}`, ep = e.port('panel', eth), ed = e.port('deck', eth);
   await ep.say({ t: 'hello', v: 1, visible: true, url: eth });
   await ed.say({ t: 'hello', v: 1, visible: true, url: eth, open: false });

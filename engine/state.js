@@ -332,7 +332,7 @@ export function buildPanelState(model, ctx) {
   } : null;
   const ds = dayStats(model.bets, globalThis.fmt.dayKey(now)), tape = tapeBets(model);
   // reading aids (plan §3.1): BTC 5m and 15m from the start on, read from main.js's per-slug cache; records shipped per window length
-  const ac = model.aids?.[slug], rec = model.aidRecords;
+  const ac = model.aids?.[slug], rec = model.learned?.records ?? model.aidRecords; // learned: the shipped records plus every graded watched window
   const aids = !hasAids(market) || phase === 'pre' ? null : {
     waves: ac?.waves ?? null, project: ac?.project ?? null,
     record: { waves: rec?.waves?.[market.horizon] ?? null, project: rec?.project?.[market.horizon] ?? null },

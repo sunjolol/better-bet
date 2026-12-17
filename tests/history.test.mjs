@@ -1,6 +1,7 @@
 // engine/history.js: the window history, the Reading's fit, the value-snipe replay and the base rates.
 import assert from 'node:assert/strict';
-import { mergeHistory, asFile, fitReading, readingChance, snipesOf, snipeFigures, baseRatesOf, linesOf } from '../engine/history.js';
+import { mergeHistory, asFile, fitReading, readingChance, snipesOf, snipeFigures, baseRatesOf, linesOf, aidRecordsOf, coneWidthOf, conesOf, zKey, hourSigma, hoursOf, volByHourOf } from '../engine/history.js';
+import { halfTimeOf, gradeHalf, gridOf, LINES } from '../engine/aids.js';
 import { LIGHTS, lightCode, litIn } from '../lib/lights.js';
 import { fee } from '../lib/math.js';
 
@@ -89,4 +90,75 @@ const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   assert.deepEqual(A['15m'].w[1], [1000, 1, 6, [[3, 4, 0, 0, 0, 0, null, 10, 20]]]); assert.equal(A['15m'].n, 2); assert.equal(A.generated, 'x');
 }
 
+
+// ---------- the aids' records: the shipped ones pooled with graded watched windows ----------
+{
+  const file = { waves: { '15m': { n: 10, hit: 0.5, luck: 0.4, from: '2026-10-13', to: '2026-12-12' } },
+    project: { '15m': { n: 10, inside: 0.8, picks: 10, right: 0.7, side: 0.6, from: '2026-10-13', to: '2026-12-12' } } };
+  const day = Date.UTC(2026, 11, 20) / 1000, up = Math.ceil(LINES / 2), down = Math.floor(LINES / 2);
+  const live = [
+    { hz: '15m', start: day, upWon: 1, aid: { wave: [1, 0.5], inside: 0.9, z: [50, 150], lines: up, above: 1 } }, // majority right, side right
+    { hz: '15m', start: day + 900, upWon: 0, aid: { wave: null, inside: 0.6, z: [90], lines: up, above: 0 } }, // majority wrong, side right
+    { hz: '15m', start: day + 1800, upWon: null, aid: { wave: [1, 1], inside: 1, z: [10], lines: down, above: 1 } }, // no result: left out
+    { hz: '5m', start: day, upWon: 1, aid: { wave: [0, 0], inside: 0.5, z: [], lines: null, above: 1 } },
+  ];
+  const R = aidRecordsOf(file, live);
+  assert.deepEqual(R.waves['15m'], { n: 11, hit: Math.round(6 / 11 * 1e4) / 1e4, luck: Math.round((4 + 0.5) / 11 * 1e4) / 1e4, from: '2026-10-13', to: '2026-12-20' });
+  assert.deepEqual(R.project['15m'], { n: 12, inside: Math.round((8 + 0.9 + 0.6) / 12 * 1e4) / 1e4, picks: 12, right: Math.round(8 / 12 * 1e4) / 1e4,
+    side: Math.round(8 / 12 * 1e4) / 1e4, from: '2026-10-13', to: '2026-12-20' });
+  // no shipped 5m record: the watched window alone; a wave with no box adds nothing, picks need the past-chart lines
+  assert.deepEqual(R.waves['5m'], { n: 1, hit: 0, luck: 0, from: '2026-12-20', to: '2026-12-20' });
+  assert.deepEqual(R.project['5m'], { n: 1, inside: 0.5, picks: 0, right: null, side: null, from: '2026-12-20', to: '2026-12-20' });
+  assert.deepEqual(aidRecordsOf(null, []), { waves: { '15m': null, '5m': null }, project: { '15m': null, '5m': null } });
+}
+
+// ---------- the cone's width: the multiple holding 80% of every point so far ----------
+{
+  assert.equal(zKey(1.2), 120); assert.equal(zKey(1.2001), 121); assert.equal(zKey(0), 0);
+  const counts = Array(401).fill(0); counts[100] = 80; counts[200] = 20; // 80% at or under 1.00
+  assert.equal(coneWidthOf(counts), 1);
+  assert.equal(coneWidthOf(counts, Array(100).fill(300)), 3); // 100 more points at 3.00: 80% now needs 3.00 (160 of 200)
+  assert.equal(coneWidthOf(counts, Array(1000).fill(999)), 4); // far points land in the last slot
+  assert.equal(coneWidthOf(null, []), null);
+  const file = { cone: { '15m': { counts }, '5m': { counts } } };
+  assert.deepEqual(conesOf(file, [{ hz: '5m', upWon: 1, aid: { z: Array(100).fill(300) } }, { hz: '5m', upWon: null, aid: { z: Array(900).fill(300) } }]), { '15m': 1, '5m': 3 });
+}
+
+// ---------- typical move by hour: each hour's σ from its minute returns, then the median per hour of the day ----------
+{
+  const h0 = Date.UTC(2026, 11, 14, 0) / 1000, T0 = h0 - 3600 + 4; // Monday 00:00 UTC, the grid from an hour before
+  const G = new Float32Array(3 * 720 + 1).fill(NaN);
+  for (let i = 0; i < G.length; i++) G[i] = 100 * Math.exp(0.001 * Math.sin(i)); // a wiggle, so σ > 0
+  const r = [];
+  for (let k = 0; k < 60; k++) { const t = h0 - 56 + 60 * k; r.push(Math.log(G[(t + 60 - T0) / 5] / G[(t - T0) / 5])); }
+  const m = r.reduce((a, b) => a + b, 0) / 60, want = Math.sqrt(r.reduce((a, b) => a + (b - m) ** 2, 0) / 60 / 60);
+  near(hourSigma(T0, G, h0), want, 1e-12, 'hour sigma');
+  const H = new Float32Array(G); for (let k = 0; k < 16; k++) H[(h0 + 4 + 60 * k - T0) / 5] = NaN; // 16 minutes gone: under 45 returns
+  assert.equal(hourSigma(T0, H, h0), null);
+  const hs = hoursOf(T0, G);
+  assert.ok(hs.has(h0) && hs.has(h0 + 3600) && !hs.has(h0 - 3600)); // the first hour lacks the minute before it
+  const fall = { weekday: Array(24).fill(1), weekend: Array(24).fill(2) };
+  const v = volByHourOf(new Map([[h0, 3e-5], [h0 + 86400, 5e-5], [h0 + 2 * 86400, 4e-5], [h0 + 5 * 86400, 9e-5]]), fall);
+  assert.equal(v.weekday[0], 4e-5); // Mon, Tue, Wed at 00:00: the median
+  assert.equal(v.weekend[0], 9e-5); // Saturday
+  assert.equal(v.weekday[1], 1); assert.equal(v.weekend[5], 2); // no hour seen: the shipped figure
+  assert.equal(volByHourOf(new Map([[h0, 2e-5], [h0 + 86400, 4e-5]])).weekday[0], 3e-5); // an even count: the middle two
+}
+
+// ---------- the half-time reading and its grade ----------
+{
+  const start = 1797000000 - (1797000000 % 900), end = start + 900, half = start + 450, s = [];
+  for (let t = half - 1200; t <= end + 5; t++) s.push({ t, px: 90000 + (t > half ? 30 : 0) + 3 * Math.sin(t / 40) });
+  const grid = gridOf(s, half - 960, end), sig = 1;
+  const h = halfTimeOf({ start, end, ptb: 89990, grid, sig, width: 1.2 });
+  assert.equal(h.half, half); assert.equal(h.end, end); assert.ok(h.t0 <= half && h.t0 > half - 5);
+  assert.equal(h.width, 1.2); assert.ok(h.sb > 0); assert.equal(h.above, 1); assert.equal(h.lines, null); // no library: no lines
+  const g = gradeHalf(h, gridOf(s, h.t0, end));
+  assert.equal(g.z.length, grid.filter((p) => p.t > h.t0 && p.t <= end).length);
+  assert.equal(g.inside, g.z.filter((z) => z <= 1.2).length / g.z.length);
+  near(g.z[0], Math.abs(grid.find((p) => p.t > h.t0).px - h.px) / (h.sb * Math.sqrt(5)), 1e-9, 'first z');
+  assert.equal(halfTimeOf({ start, end, ptb: 1, grid: grid.filter((p) => p.t < half - 10), sig, width: 1.2 }), null); // no price at half-time
+}
+
 console.log('history tests passed');
+
