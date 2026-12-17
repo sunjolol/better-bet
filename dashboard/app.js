@@ -6,7 +6,7 @@ import { keyInfo } from '../engine/keystore.js';
 import { dayStats } from '../engine/stats.js';
 import { DEV, devFixture, loadData } from './data.js';
 import { h, icon, button, verdictChip, feedDot, feedDots, toneOf, limit } from './ui.js';
-import { suggestions, useLimit, recStatusText, recCautionText } from './pages/settings.js';
+import { suggestions, useLimit } from './pages/settings.js';
 
 const { fmt } = globalThis;
 const TITLES = { today: 'Today', journal: 'Journal', stats: 'Stats', tilt: 'Tilt & habits', costs: 'Costs & execution', lab: 'Market lab', settings: 'Settings', welcome: null };
@@ -118,15 +118,7 @@ function slot(name, key, build) {
 const ACTION = { setLimits: () => ctx.go('#settings'), resume: () => ctx.send({ t: 'resume' }) };
 function drawTop() {
   const s = ctx.state, v = s?.verdict;
-  const by = s?.rec?.exportBy ?? null;
-  slot('feeds', JSON.stringify([s?.feeds ?? null, s?.rec ?? null, by != null && by <= ctx.now()]), () => {
-    if (!s) return null;
-    const el = feedDots(s.feeds);
-    // unexported recordings about to be deleted outrank the recording status, and show even with recording off
-    if (by != null) el.append(h('span', { class: 'feed down', 'data-tip': `Recorder\n${recCautionText(by, ctx.now())}` }, h('i', { class: 'dot' }), h('span', { class: 'feed-label num' }, 'Rec: export soon')));
-    else if (s.rec && s.rec.status !== 'off') { const rec = feedDot(s.rec, 'Rec'); rec.dataset.tip = `Recorder\n${recStatusText(s.rec)}`; el.append(rec); }
-    return el;
-  });
+  slot('feeds', JSON.stringify(s?.feeds ?? null), () => (s ? feedDots(s.feeds) : null));
   // no limit yet: offer the suggested one as one click (a first limit is a tightening, so it applies now)
   const sug = v?.id === 'no_limit' ? suggestions(ctx)?.lossLimit : null;
   slot('verdict', ctx.engineDown ? 'down' : JSON.stringify([v ?? null, sug]), () => (ctx.engineDown

@@ -3,7 +3,7 @@
 // and prints console errors from every extension context. The profile is deleted afterwards.
 //
 //   node extension/tests/harness.mjs [--key] [--wait 20] [--out <dir>] [--size 1600x1000] [--browser chrome|vivaldi|<exe>]
-//        [--keep] [--headed] [--names a,b,…] [--eval <js>] [--record] [--export <file.jsonl.gz>] [url-or-path ...]
+//        [--keep] [--headed] [--names a,b,…] [--eval <js>] [url-or-path ...]
 //   "path" = an extension page such as dashboard.html; anything starting with http is opened as is.
 //   Default pages: the current BTC 5m market on polymarket.us, and dashboard.html.
 //   Each page opens in its own window, so every page is visible (panels poll at the visible cadence) and renders.
@@ -12,8 +12,6 @@
 //   extension page (never on polymarket.us) just before its screenshot, e.g. to press a filter chip.
 //   --key also marks onboarding done, so dashboard pages do not redirect to #welcome.
 //   --panel-width <px> stores that panel width before any page opens (the panel caps it to what the window allows).
-//   --record turns the recorder on in the throwaway profile. --export <file>: after the wait, runs the engine's export
-//   (everything recorded) in an extension page and writes the gzip bytes to <file>. It never marks anything exported.
 //   --frames <file>: writes the engine socket's frames ("<ms> < json" received, "<ms> > json" sent) for feed questions.
 //   Handshake events (they carry the signed headers) are never read.
 import { spawn, execSync } from 'node:child_process';
@@ -28,8 +26,8 @@ const argv = process.argv.slice(2);
 const opt = (name, dflt) => { const i = argv.indexOf(name); if (i < 0) return dflt; const v = argv[i + 1]; argv.splice(i, 2); return v; };
 const flag = (name) => { const i = argv.indexOf(name); if (i < 0) return false; argv.splice(i, 1); return true; };
 flag('--headless'); // the default now; kept so older commands still parse
-const useKey = flag('--key'), keep = flag('--keep'), headed = flag('--headed'), record = flag('--record');
-const exportTo = opt('--export', ''), framesTo = opt('--frames', ''), panelW = Number(opt('--panel-width', '0'));
+const useKey = flag('--key'), keep = flag('--keep'), headed = flag('--headed');
+const framesTo = opt('--frames', ''), panelW = Number(opt('--panel-width', '0'));
 const names = opt('--names', '')?.split(',').filter(Boolean) ?? [], evalJs = opt('--eval', '');
 const waitS = Number(opt('--wait', '20'));
 const out = path.resolve(opt('--out', path.join(os.tmpdir(), 'pm-ext-shots')));
@@ -93,36 +91,6 @@ async function watch(t) {
   return c;
 }
 
-// Export all, the way the dashboard builds its io, in a fresh extension page (the save picker cannot be automated).
-// It never sends {t:'rec', action:'exported'}. shortcut: the file crosses CDP as one base64 string, fine up to tens of MB.
-async function exportRecording(extId) {
-  const url = `chrome-extension://${extId}/manifest.json`; // any extension-origin page that runs nothing of its own
-  const { result } = await B.send('Target.createTarget', { url, newWindow: true });
-  for (let i = 0; i < 40 && !(await targets()).some((x) => x.id === result.targetId); i++) await sleep(250);
-  await sleep(3000);
-  const c = await watch({ id: result.targetId, type: 'page', url });
-  const r = await c.send('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: `(async () => {
-    const db = await import('/engine/db.js'), { exportRecording } = await import('/engine/recorder.js');
-    const meta = (await db.get('meta', 'rec'))?.v;
-    if (!meta?.lastAt) return { error: 'nothing flushed yet' };
-    const to = meta.lastAt, io = {
-      readRows: (after, limit) => db.getAll('rec', { range: IDBKeyRange.bound(after ?? [0], [to / 1000], after != null, true), limit }),
-      readGaps: () => db.getAll('recgaps'), readClock: () => db.getAll('recclock'), meta,
-    };
-    const { stream, done } = exportRecording(io, { from: 0, to });
-    const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
-    let s = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    return { b64: btoa(s), counts: await done };
-  })()` });
-  const v = r.result?.result?.value;
-  if (!v?.b64) throw new Error(`export failed: ${v?.error || r.result?.exceptionDetails?.exception?.description || 'no result'}`);
-  const file = path.resolve(exportTo);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, Buffer.from(v.b64, 'base64'));
-  console.log('export', file, `${fs.statSync(file).size} bytes`, JSON.stringify(v.counts));
-}
-
 let code = 0;
 try {
   let ext = null;
@@ -139,7 +107,6 @@ try {
     console.log(r.result?.result?.value ?? 'key: no result');
     await sw.send('Runtime.evaluate', { expression: `chrome.storage.local.get('settings').then((r) => chrome.storage.local.set({ settings: { ...r.settings, onboarded: true } }))`, awaitPromise: true });
   }
-  if (record) await sw.send('Runtime.evaluate', { expression: `chrome.storage.local.get('settings').then((r) => chrome.storage.local.set({ settings: { ...r.settings, record: true } }))`, awaitPromise: true });
   if (panelW) await sw.send('Runtime.evaluate', { expression: `chrome.storage.local.set({ panel: { width: ${panelW}, collapsed: false, followSeries: 'btc-5m' } })`, awaitPromise: true });
   const opened = [];
   for (const p of pages) {
@@ -171,7 +138,6 @@ try {
     const info = await c.send('Runtime.evaluate', { expression: `JSON.stringify({ title: document.title, w: innerWidth, h: innerHeight, scrollW: document.documentElement.scrollWidth })`, returnByValue: true });
     console.log('screenshot', file, info.result?.result?.value || '');
   }
-  if (exportTo) await exportRecording(extId);
 } catch (e) { console.log('harness error:', e.message); code = 1; }
 console.log(logs.length ? `--- ${logs.length} console problems ---\n${[...new Set(logs)].join('\n')}` : '--- no console errors ---');
 frames?.end();

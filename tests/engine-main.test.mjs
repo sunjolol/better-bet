@@ -190,39 +190,8 @@ const signedStop = () => F.db.meta?.get('signedStop');
   assert.ok(F.index.length >= 2 && F.index[1] - F.index[0] < 1000, `index polls ${F.index.map((t) => t - F.index[0])}`);
 }
 
-// Export new: a dash port's {t:'rec', action:'exported'} reaches the recorder (not the port's own record), is written
-// with meta.rec at the next tick and shows in DashState.rec
-{
-  const e = await engine(), dash = e.port('dash', 'chrome-extension://ext/dashboard.html');
-  await dash.say({ t: 'hello', v: 1, visible: true });
-  await dash.say({ t: 'rec', action: 'exported', through: 123e3 });
-  e.tick(); await flush();
-  assert.equal(F.db.meta.get('rec')?.v.exportedThrough, 123e3);
-  assert.equal((await e.fresh(dash)).rec.exportedThrough, 123e3);
-}
-
-// unexported recordings: the caution starts 48 h before the oldest unexported row turns 14 days old, with one
-// notification and exportBy in DashState.rec; its start is stored, so a restart keeps counting the same 48 h
-{
-  const m = Math.floor((Date.now() - 13 * 86400e3) / 1000);
-  F.db.rec = new Map([[`${m}`, { k: [m, 'cpc-btc-updown-5m-x', 1], b: [], tr: [], vol: null }]]);
-  F.notes.length = 0;
-  let e = await engine(), dash = e.port('dash', 'chrome-extension://ext/dashboard.html');
-  await dash.say({ t: 'hello', v: 1, visible: true });
-  e.tick(); await flush(); e.tick(); await flush();
-  const warned = F.db.meta.get('recWarned')?.v;
-  assert.ok(warned > 0, 'caution start stored');
-  assert.deepEqual(F.notes.map((n) => n.id), ['rec-export']);
-  assert.equal((await e.fresh(dash)).rec.exportBy, warned + 48 * 3600e3); // the 48 h run from the first warning
-  e = await engine(); dash = e.port('dash', 'chrome-extension://ext/dashboard.html');
-  await dash.say({ t: 'hello', v: 1, visible: true });
-  e.tick(); await flush(); e.tick(); await flush();
-  assert.deepEqual([F.db.meta.get('recWarned')?.v, F.notes.length], [warned, 1]);
-  F.db.rec.clear();
-}
-
 // the deck port (plan §3.5): Coinbase and Kraken open only while a deck is open on a BTC window and close 60 s after it
-// folds; its messages; TRADE for the recorder and the decks, with separate refusals; aids in BTC panel states only; grading
+// folds; its messages; TRADE for the decks; aids in BTC panel states only; grading
 {
   const realNow = Date.now, start = Math.ceil(realNow() / 300e3) * 300 + 300;
   let shift = (start + 100) * 1000 - realNow(); // 100 s into a BTC 5m window: 200 s left, so no next window yet
@@ -316,13 +285,10 @@ const signedStop = () => F.db.meta?.get('signedStop');
   await step(e, 2);
   assert.equal(ep.last().aids, null);
   assert.deepEqual(decks(ed).map((d) => d.status), ['eth'], 'one message on ETH, folded or not');
-  // a refusal while only the deck needs TRADE drops the deck's, never the recorder's
+  // a refusal drops the deck's TRADE
   pm.onmessage({ data: JSON.stringify({ error: 'refused' }) });
   await step(e);
   assert.deepEqual([tradeSlugs(pm), decks(deck).at(-1).feeds.trades], [[], 'refused']);
-  await new Promise((ok) => F.onMessage({ t: 'eng.settings', settings: { record: true } }, { id: 'ext' }, ok));
-  await step(e);
-  assert.ok(tradeSlugs(pm).includes(slug) && tradeSlugs(pm).length > 1, 'the recorder still gets TRADE');
   // a $2,400 bet on Down at 60¢ in the second half points the other way: both show, each with its side's record from
   // windows like that (whales.js vsFirst, vsLater), and no chime. It sits after the TRADE checks, whose timing its 6 s would shift
   F.intl[`c-btc-updown-5m-${start}`].push(...agreeing, { side: 'BUY', outcome: 'Down', price: 0.6, size: 4000, timestamp: start + 160, proxy_wallet: '0xf' });
@@ -345,20 +311,6 @@ const signedStop = () => F.db.meta?.get('signedStop');
   const n = venues().length;
   await step(e, 3);
   assert.equal(venues().length, n, 'and not reopened');
-
-  // the reverse: a refusal while only the recorder needs TRADE leaves a deck opened later alone
-  F.settings = { record: true };
-  e = await engine();
-  const d3 = e.port('deck', url);
-  await d3.say({ t: 'hello', v: 1, url, visible: true, open: false });
-  const pm2 = await openPm(e);
-  assert.ok(tradeSlugs(pm2).length > 1 && !tradeSlugs(pm2).includes(undefined));
-  pm2.onmessage({ data: JSON.stringify({ error: 'refused' }) });
-  await step(e);
-  assert.deepEqual(tradeSlugs(pm2), []);
-  await d3.say({ t: 'deck', open: true });
-  await step(e, 2);
-  assert.deepEqual([tradeSlugs(pm2), decks(d3).at(-1).feeds.trades], [[slug], 'live']);
 
   // the Finish score is graded once, at 2 minutes left in a 5m window, with all four readings live and the odds known (no
   // key: public odds), into the grades store; the result completes it and the next window's record counts it

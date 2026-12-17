@@ -1,4 +1,4 @@
-// Settings (#settings): API key, limits (each with an on/off switch; every change applies at once), alerts with Test, appearance, recorder, data.
+// Settings (#settings): API key, limits (each with an on/off switch; every change applies at once), alerts with Test, appearance, data.
 // Also exports keyForm, limitInputs and adoptCss for the onboarding page (welcome.js), and suggestions + useLimit for the
 // one-click "Use $15" on Today and in the top bar.
 import { h, card, icon, button, toggle, segmented } from '../ui.js';
@@ -8,7 +8,6 @@ import { startTarget } from '../../engine/position.js';
 import { fee } from '../../lib/math.js';
 import { suggestLimits, DEFAULT_THETA } from '../../engine/stats.js';
 import { get, getAll } from '../../engine/db.js';
-import { recSummary, exportRecording } from '../../engine/recorder.js';
 import { DEV, devFixture, download } from '../data.js';
 import { KINDS, KIND_NAME, KIND_HINT, BASE, recordOf } from '../../engine/whales.js';
 
@@ -334,7 +333,7 @@ const ALERT_ROWS = [
   ['reality_check', 'Reality check', 'Every so often during a long session'],
   ['guard_stop', 'Stop', 'Daily loss limit or losing streak reached'],
 ];
-const SECTIONS = [['key', 'API key'], ['limits', 'Limits'], ['alerts', 'Alerts'], ['value', 'Value snipe'], ['whales', 'Whales'], ['target', 'Sell target'], ['appearance', 'Appearance'], ['recorder', 'Recorder'], ['data', 'Data']];
+const SECTIONS = [['key', 'API key'], ['limits', 'Limits'], ['alerts', 'Alerts'], ['value', 'Value snipe'], ['whales', 'Whales'], ['target', 'Sell target'], ['appearance', 'Appearance'], ['data', 'Data']];
 
 let P = null; // this page's live elements and local state
 
@@ -366,14 +365,6 @@ export function mount(root, ctx) {
   P.targetMsg = msgEl();
   P.pal = h('div', {});
   P.dataInfo = h('div', { class: 'set-p small num' });
-  P.recToggle = h('span');
-  P.recStatus = h('div', { class: 'set-row' });
-  P.recStored = h('p', { class: 'set-p num' });
-  P.recCaution = h('div');
-  P.recMsg = msgEl();
-  P.recBtns = [button({ label: 'Export new', kind: 'primary', onClick: () => exportRec(P.recBtns[0], true) }), button({ label: 'Export all', onClick: () => exportRec(P.recBtns[1], false) })];
-  P.recBtns[0].dataset.rec = 'export';
-  P.recBtns[1].dataset.rec = 'export-all';
 
   const cards = {
     key: card({ title: 'API key', span: 8, body: [P.key] }),
@@ -386,11 +377,6 @@ export function mount(root, ctx) {
     whales: card({ title: 'Whales', span: 8, actions: h('span', { class: 'set-p small' }, 'polymarket.com bets · every switch applies right away'), body: [P.whales, P.whalesMsg] }),
     target: card({ title: 'Sell target', span: 8, actions: h('span', { class: 'set-p small' }, 'Every change applies right away'), body: [P.target, P.targetMsg] }),
     appearance: card({ title: 'Appearance', span: 8, body: [P.pal] }),
-    recorder: card({
-      title: 'Recorder', span: 8, actions: P.recToggle,
-      body: [h('p', { class: 'set-p' }, `Records BTC 5m and 15m order books and trades for research. While on, it keeps a live connection open on your API key whenever the browser is open, which downloads up to about ${REC_GB_DAY} GB a day (less if Polymarket compresses it; not measured). Polymarket has not said whether all-day connections are OK. Signed requests stop at the first rate-limit reply from Polymarket's API; the live connection retries with backoff. Nothing leaves this computer until you export.`),
-        P.recStatus, P.recStored, P.recCaution, h('div', { class: 'set-row', style: 'margin-top:var(--sp-4)' }, ...P.recBtns), P.recMsg],
-    }),
     data: card({
       title: 'Data', span: 8,
       body: [h('div', { class: 'set-row' }, button({ label: 'Export everything (JSON)', onClick: () => exportAll(ctx) })), h('div', { class: 'set-row' }, P.dataInfo)],
@@ -410,16 +396,14 @@ export function mount(root, ctx) {
   Object.values(cards).forEach((c) => io.observe(c));
 
   root.append(h('div', { class: 'set-wrap' }, ...Object.values(cards)), nav);
-  drawKey(true); drawLimits(); drawAlerts(); drawValue(); drawWhales(); drawTarget(); drawPalette(); drawRec(); drawData(); syncSave();
-  refreshRec();
-  const timer = setInterval(() => (cards.recorder.isConnected ? refreshRec() : clearInterval(timer)), 60e3);
+  drawKey(true); drawLimits(); drawAlerts(); drawValue(); drawWhales(); drawTarget(); drawPalette(); drawData(); syncSave();
 }
 
 export function update(ctx, what) {
   if (!P) return;
   P.ctx = ctx;
-  if (what === 'state') { drawKey(); drawAudio(); drawRec(); drawValue(); drawWhales(); drawTarget(); return; }
-  if (what === 'settings') { drawLimits(); drawAlerts(); drawValue(); drawWhales(); drawTarget(); drawPalette(); drawRec(); return; }
+  if (what === 'state') { drawKey(); drawAudio(); drawValue(); drawWhales(); drawTarget(); return; }
+  if (what === 'settings') { drawLimits(); drawAlerts(); drawValue(); drawWhales(); drawTarget(); drawPalette(); return; }
   if (what === 'data') { drawData(); drawLimits(); }
 }
 
@@ -739,84 +723,6 @@ export function sidePreview(palette) {
   return h('div', { class: 'set-prev', 'data-palette': palette, 'aria-label': 'Preview', role: 'img' },
     sc('up', 'UP', '54¢', '56.7¢', '55¢', '1.7¢'),
     sc('down', 'DOWN', '45¢', '47.7¢', '46¢', '1.7¢'));
-}
-
-// ----- recorder card (recorder-spec 6.1 and 5) -----
-// Acceptance 2026-12-13 (facts.md): 383–523 MB/h decoded, so 9–13 GB/day at 24 h. permessage-deflate was negotiated, but
-// whether the server compresses its frames, and the bytes on the wire, were not measured: quote the decoded high case.
-const REC_GB_DAY = 13;
-const REC_PAUSED = { key: 'needs a working API key (see API key)', rejected: 'the server refused the trade feed; retrying within 30 min', socket: 'connecting to the live feed…', storage: 'could not save. Is the disk full?' };
-export const recStatusText = (rec) => (rec?.status === 'live' ? 'Recording BTC 5m and 15m' : rec?.status === 'down' ? `Paused: ${REC_PAUSED[rec.reason] ?? rec.reason}` : 'Off');
-// rec.exportBy (engine): when unexported recordings start being deleted; set only inside the 48 h caution
-export const recCautionText = (by, now) => (by <= now ? 'Export now: unexported recordings older than 14 days are being deleted.'
-  : `Export soon: unexported recordings start being deleted ${date(by)} at ${clock(by)}.`);
-const bytes = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
-const utcDay = (ms) => new Date(ms).toISOString().slice(0, 10);
-
-function drawRec() {
-  const on = !!withDefaults(P.ctx.settings).record, rec = P.ctx.state?.rec, down = P.ctx.engineDown;
-  if (!same(P.recToggle, [on])) redraw(P.recToggle, toggle({ label: 'Record market data', hideLabel: true, checked: on, onChange: (v) => P.ctx.saveSettings({ ...withDefaults(P.ctx.settings), record: v }) }));
-  const st = down ? 'down' : rec?.status === 'live' ? 'live' : rec?.status === 'down' ? 'down' : 'off', text = down ? 'Engine not running.' : recStatusText(rec);
-  if (!same(P.recStatus, [st, text])) P.recStatus.replaceChildren(h('div', { class: 'fact' }, h('span', { class: `feed ${st}` }, h('i', { class: 'dot' }), text)));
-  const by = rec?.exportBy ?? null, now = P.ctx.now();
-  if (!same(P.recCaution, [by, by != null && by <= now])) redraw(P.recCaution, by != null ? warnLine(recCautionText(by, now), null) : '');
-  const d = P.recData;
-  if (!d) return;
-  if (d.error || d.firstAt == null || !d.meta?.lastAt) {
-    P.recStored.textContent = d.error ? `Could not read the recordings: ${d.error}` : 'Nothing recorded yet.';
-    return;
-  }
-  const s = recSummary({ firstAt: d.firstAt, lastAt: d.meta.lastAt, gaps: d.gaps, exportedThrough: exportedOf(d), now });
-  P.recStored.textContent = `${duration(s.recordedMs)} recorded · about ${bytes(d.usage)} on disk · ${s.notExportedMs > 0 ? `not exported: ${duration(s.notExportedMs)}` : 'everything exported'}`;
-}
-// the engine is the source of truth (it stores an export at once); the stored row covers an engine that is not running
-const exportedOf = (d) => Math.max(P.ctx.state?.rec?.exportedThrough ?? 0, d.meta.exportedThrough ?? 0) || null;
-
-async function refreshRec() {
-  try {
-    if (DEV) P.recData = (await devFixture()).recStore;
-    else {
-      const [[first], gaps, meta, est] = await Promise.all([getAll('rec', { limit: 1 }), getAll('recgaps'), get('meta', 'rec'), navigator.storage.estimate()]);
-      P.recData = { firstAt: first ? first.k[0] * 1000 : null, gaps, meta: meta?.v ?? null, usage: est.usage };
-    }
-  } catch (e) { P.recData = { error: e.message }; }
-  drawRec();
-}
-
-// Export new (from exportedThrough) or Export all, as gzip JSON Lines through the save picker; without the picker
-// (the harness) a plain download, which never counts as exported.
-async function exportRec(btn, isNew) {
-  const d = P.recData, to = d?.meta?.lastAt ?? 0, from = isNew && d?.meta ? exportedOf(d) ?? 0 : 0;
-  const say = (state, text, bad = false) => { btn.dataset.state = state; showMsg(P.recMsg, text, bad, bad ? 'caution' : null); };
-  if (d?.firstAt == null || from >= to) return say('done', 'Nothing new to export.');
-  const name = `betterbet-rec-${utcDay(Math.max(from, d.firstAt))}-${utcDay(to)}.jsonl.gz`;
-  const picked = globalThis.showSaveFilePicker?.({ suggestedName: name }); // before any await, while the click still counts as user activation
-  P.recBtns.forEach((b) => { b.disabled = true; });
-  try {
-    const handle = await picked;
-    say('busy', 'Exporting… 0%');
-    const mFrom = Math.floor(from / 60000) * 60;
-    const io = {
-      readRows: (after, limit) => getAll('rec', { range: IDBKeyRange.bound(after ?? [mFrom], [to / 1000], after != null, true), limit }),
-      readGaps: async (f, t) => (await getAll('recgaps')).filter((g) => g.to >= f && g.from <= t),
-      readClock: (f, t) => getAll('recclock', { range: IDBKeyRange.bound(f, t) }),
-      meta: d.meta,
-    };
-    const { stream } = exportRecording(io, { from, to, onProgress: (f) => say('busy', `Exporting… ${Math.floor(f * 100)}%`) });
-    if (handle) {
-      await stream.pipeTo(await handle.createWritable());
-      const marked = !isNew || P.ctx.send({ t: 'rec', action: 'exported', through: to });
-      say('done', `Saved ${handle.name} · ${bytes((await handle.getFile()).size)}${marked ? '' : ', but not marked exported; Export new will include it again'}`);
-    } else {
-      download(name, await new Response(stream).blob(), 'application/gzip');
-      say('done', `Downloaded ${name}`);
-    }
-  } catch (e) {
-    if (e.name === 'AbortError') { delete btn.dataset.state; showMsg(P.recMsg, 'Export canceled.'); } else say('error', `Export failed: ${e.message}`, true);
-  } finally {
-    P.recBtns.forEach((b) => { b.disabled = false; });
-    refreshRec();
-  }
 }
 
 // ----- data card -----
