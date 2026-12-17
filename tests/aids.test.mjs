@@ -161,13 +161,13 @@ const v = [v1, -1, 0.4 / 2.2, -0.5];
 fs.v.forEach((x, i) => near(x, v[i], 1e-9));
 assert.deepEqual(fs.rows, [
   ['Gap vs typical move', 'down', `BTC is $57 below the price to beat. A typical move in the time left is about $${Math.round(3.67 * Math.sqrt(effSeconds(500)))}.`, null],
-  ['Big bets', 'down', 'polymarket.com, so far in this window\nUp: $1,273 (3 accounts, 1 top bettor)\nDown: $2,513 (2 accounts, 0 top bettors)\nUnderdog Up: $100 (1 account, 1 top bettor)\n\nUp and Down count bets of $200 or more. Underdog bets are $100 or more at 25¢ or less.', 'Down $1,240'],
+  ['Whales', 'down', 'polymarket.com, so far in this window\nUp: $1,273 (3 accounts, 1 top bettor)\nDown: $2,513 (2 accounts, 0 top bettors)\nUnderdog Up: $100 (1 account, 1 top bettor)\n\nUp and Down count bets of $200 or more. Underdog bets are $100 or more at 25¢ or less.', 'Down $1,240'],
   ['Buyers vs sellers', 'up', '59% of the $2.2M of BTC traded in the last 2 minutes was bought at the asking price, so buyers are pushing.', null],
   ['Past charts', 'down', '6 of 8 similar past charts finished Down.', null],
 ]);
 const up = finishScore({ ...fin, btc: 45240, bets: null, flow: null, past: { up: 7, n: 8 } });
 assert.deepEqual([up.rows[1], up.rows[2][1], up.rows[2][2], up.rows[3][1]],
-  [['Big bets', 'flat', 'The big bets feed is not connected.', null], 'flat', 'The trade feed is not connected.', 'up']);
+  [['Whales', 'flat', 'The whale feed is not connected.', null], 'flat', 'The trade feed is not connected.', 'up']);
 assert.deepEqual(finishScore({ ...fin, bets: { T: 500, intl: bet(), us: null } }).rows[1].slice(1), ['flat', 'polymarket.com, so far\nUp: none\nDown: none\nUnderdog: none\n\nUp and Down count bets of $500 or more. Underdog bets are $100 or more at 25¢ or less.', null]);
 // both sites, Polymarket US (no wallets, so bets counted) since its deck opened; the net is the two sites together
 assert.deepEqual(finishScore({ ...fin, bets: { T: 200, span: 'in the last 3 minutes', usSpan: 'since the deck opened', intl: bet([250, 1, 1, 0]), us: bet(undefined, [400, 2, 0, 0], undefined, [150, 1, 0, 0]) } }).rows[1].slice(1),

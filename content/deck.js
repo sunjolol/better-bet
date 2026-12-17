@@ -161,7 +161,7 @@
   .r.tb.t2, .r.tb.t3 { --text-3: var(--text-1); --text-2: var(--text-1); --up-text: var(--text-1); --down-text: var(--text-1); }
   .up { color: var(--up-text); } .down { color: var(--down-text); }
   .tip { position: absolute; z-index: 10; max-width: 250px; padding: 8px 10px; border-radius: 6px; white-space: pre-line; font-size: 12px; line-height: 17px; color: var(--text-1); background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line-strong), 0 8px 20px rgba(0,0,0,.45); pointer-events: none; }
-  .tip.list { max-width: 330px; } /* a tip that lists figures line by line (Big bets): each line on one line */
+  .tip.list { max-width: 330px; } /* a tip that lists figures line by line (Whales): each line on one line */
   .tip::first-line { font-weight: 600; color: var(--text-1); }
 
   /* Instrument: the approved r6 plate. A machined light plate with an engraved title, a gunmetal screen, dark glass cells */

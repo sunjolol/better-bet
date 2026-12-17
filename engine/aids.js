@@ -293,7 +293,7 @@ export function finishScore({ btc, ptb, sig, tau, lockedAvg = null, bets = null,
   };
   const texts = [
     `${Math.round(Math.abs(gap)) ? `BTC is ${usd(gap)} ${side(gap)}` : 'BTC is at'} the price to beat. A typical move in the time left is about ${usd(sig * Math.sqrt(effSeconds(tau)))}.`,
-    !src.length ? 'The big bets feed is not connected.' : betText(),
+    !src.length ? 'The whale feed is not connected.' : betText(),
     !flow ? 'The trade feed is not connected.' : flow.secs < FLOW_MIN ? 'Counting buyers and sellers: it needs a minute of trades after the deck opens.'
       : !tot ? `No BTC traded in ${span}.` : Math.abs(v3) <= 0.1 ? `Buying and selling are about even: ${big(tot)} of BTC traded in ${span}.`
         : `${Math.round((50 * (tot + Math.abs(flow.buy - flow.sell))) / tot)}% of the ${big(tot)} of BTC traded in ${span} was ${v3 > 0 ? 'bought at the asking price, so buyers are pushing' : 'sold at the bid, so sellers are pushing'}.`,
@@ -303,8 +303,8 @@ export function finishScore({ btc, ptb, sig, tau, lockedAvg = null, bets = null,
   const figures = [null, src.length && net ? `${net > 0 ? 'Up' : 'Down'} ${usd(net)}` : null, null, null];
   return { v, rows: LINE_LABELS.map((l, i) => [l, arrow(v[i]), texts[i], figures[i]]) };
 }
-export const LINE_LABELS = ['Gap vs typical move', 'Big bets', 'Buyers vs sellers', 'Past charts'];
-// The user's floor for a big bet, which the Big bets tip lists from, and their definition of an underdog bet: $100 or
+export const LINE_LABELS = ['Gap vs typical move', 'Whales', 'Buyers vs sellers', 'Past charts'];
+// The user's floor for a big bet, which the Whales tip lists from, and their definition of an underdog bet: $100 or
 // more on a side priced 25¢ or less (2026-12-16). The size whose Up and Down bets move the needle is measured apart.
 export const BIG_USD = 200, DOG_USD = 100, DOG_Q = 0.25;
 

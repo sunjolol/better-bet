@@ -4,7 +4,7 @@
 // request) and data-api /v2/trades (taker trades of $50 or more: the wallet records count
 // them all, for more evidence on each wallet; only bets of $200 or more move the needle, research/big_bets.mjs).
 // - The windows on screen are polled every 5 s (the BTC index's slowest poll; the needle has no use for fresher), for
-//   the Big bets line.
+//   the Whales line.
 // - Every BTC window that closes, watched or not (from a day back at start-up, as the window history), is read once
 //   after its result is in, and its bets grow the wallet records (onSettled). At most one such request every 10 s, so a
 //   missed day (about 400 requests) catches up in about an hour, in the background.

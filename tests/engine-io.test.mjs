@@ -3,7 +3,7 @@ import './tz-et.mjs'; // before anything loads ui/format.js
 import assert from 'node:assert/strict';
 import { gatewayGet, parseCandles, fetchOdds, fetchSettlement, clockOffsetOf } from '../engine/feeds.js';
 import { createFillsPoller } from '../engine/fills.js';
-import { createMarketSocket, parseBook } from '../engine/ws.js';
+import { createMarketSocket, parseBook, renewDue } from '../engine/ws.js';
 import { slugOf } from '../lib/markets.js';
 
 const calls = [];
@@ -197,8 +197,19 @@ for (const status of [401, 429]) {
   assert.deepEqual(swCalls, ['sw.wsHeaders', 'sw.wsClear']);
   assert.deepEqual(sockets[0].sent, [{ subscribe: { requestId: 'MARKET_DATA-1', subscriptionType: 'SUBSCRIPTION_TYPE_MARKET_DATA', marketSlugs: ['a', 'b'] } }]);
   s.setSlugs(['a', 'b']); // same set: no change
+  // TRADE: the same list again sends nothing, unless renewed (a subscription that streams nothing)
+  s.setSlugs(['a', 'b'], { tradeSlugs: ['a'] }); s.setSlugs(['a', 'b'], { tradeSlugs: ['a'] }); s.setSlugs(['a', 'b'], { tradeSlugs: ['a'], renew: true });
+  assert.deepEqual(sockets[0].sent.splice(1), [{ subscribe: { requestId: 'TRADE-2', subscriptionType: 'SUBSCRIPTION_TYPE_TRADE', marketSlugs: ['a'] } },
+    { unsubscribe: { request_id: 'TRADE-2' } }, { subscribe: { requestId: 'TRADE-3', subscriptionType: 'SUBSCRIPTION_TYPE_TRADE', marketSlugs: ['a'] } }]);
+  s.setSlugs(['a', 'b']); // TRADE off again
+  sockets[0].sent.splice(1);
+  // when to renew: subscribed before the window opened and nothing since; or a quiet minute while it trades; at most 3 times
+  const W = { open: 1000, end: 1300 };
+  assert.deepEqual([renewDue({ ...W, sub: 950 }, 999), renewDue({ ...W, sub: 950 }, 1000), renewDue({ ...W, sub: 950, seen: 1001 }, 1002)], [false, true, false]);
+  assert.deepEqual([renewDue({ ...W, sub: 1010, seen: 1020 }, 1079), renewDue({ ...W, sub: 1010, seen: 1020 }, 1080), renewDue({ ...W, sub: 1010 }, 1070)], [false, true, true]);
+  assert.deepEqual([renewDue({ ...W, sub: 1010, renews: 3 }, 1100), renewDue({ ...W, sub: 950 }, 1300), renewDue({ sub: 950 }, 1100)], [false, false, false]);
   s.setSlugs(['c']);
-  assert.deepEqual(sockets[0].sent.slice(1), [{ unsubscribe: { request_id: 'MARKET_DATA-1' } }, { subscribe: { requestId: 'MARKET_DATA-2', subscriptionType: 'SUBSCRIPTION_TYPE_MARKET_DATA', marketSlugs: ['c'] } }]);
+  assert.deepEqual(sockets[0].sent.slice(1), [{ unsubscribe: { request_id: 'MARKET_DATA-1' } }, { subscribe: { requestId: 'MARKET_DATA-4', subscriptionType: 'SUBSCRIPTION_TYPE_MARKET_DATA', marketSlugs: ['c'] } }]);
   // an error reply before any MARKET_DATA is a refused subscribe: close, then reconnect after the backoff
   say(sockets[0], { error: 'too many subscriptions' });
   assert.equal(statuses.at(-1), 'down');

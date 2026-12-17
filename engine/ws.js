@@ -18,6 +18,11 @@ const norm = (xs) => [...new Set(xs)].sort().slice(0, 100);
 export const parseBook = (md) => ({ bids: levels(md.bids), offers: levels(md.offers) });
 
 // getSigner() -> sign(method, path) | null; sw(msg) -> Promise<reply>. Times are Date.now() ms.
+// Whether one window's TRADE subscription should be renewed at second now (engine/main.js tradesStep says why): it
+// opened [open, end) and trades; subscribed at sub, last trade seen at seen, renewed `renews` times so far.
+export const renewDue = ({ open, end, sub, seen = -Infinity, renews = 0 }, now, quiet = 60, max = 3) =>
+  open != null && now >= open && now < end && renews < max && ((sub < open && seen < open) || now - Math.max(open, sub, seen) >= quiet);
+
 export function createMarketSocket({ getSigner, sw, onBook, onTrade = () => {}, onError = () => {}, onStatus, onGiveUp }) {
   let ws = null, status = 'off', slugs = [], trSlugs = [], mdId = null, trId = null, n = 0, busy = false, synced = false;
   let failed = 0, backoff = 1000, retryAt = 0, lastMsgAt = 0, stalled = false;
@@ -119,13 +124,14 @@ export function createMarketSocket({ getSigner, sw, onBook, onTrade = () => {}, 
   }
 
   return {
-    setSlugs(next, { tradeSlugs = [] } = {}) {
+    // renew: subscribe TRADE afresh even though its slugs are the same (a subscription that streams nothing)
+    setSlugs(next, { tradeSlugs = [], renew = false } = {}) {
       const md = norm(next), tr = norm(tradeSlugs), mdChanged = md.join() !== slugs.join(), trChanged = tr.join() !== trSlugs.join();
       slugs = md; trSlugs = tr;
       if (!slugs.length) { if (mdChanged) stop(); return; }
       if (ws?.readyState !== 1) return; // a socket still connecting subscribes on open
       if (mdChanged) subMd();
-      if (trChanged) subTr();
+      if (trChanged || renew) subTr();
     },
     tick(now) {
       if (!slugs.length || busy) return;

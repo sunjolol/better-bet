@@ -259,7 +259,7 @@ const signedStop = () => F.db.meta?.get('signedStop');
   assert.deepEqual([d1.book.cols.length, d1.book.add, d2.book.cols, d2.book.add.from], [Math.floor((d1.now - start + 180) / 3) + 1, null, null, d1.book.cols.length - 1], 'full, then incremental');
   assert.ok(d2.px.length > 100 && d2.px.every(([t, p]) => (t - start) % 2 === 0 && p > 44900), 'BTC every 2 s from start − 180 s');
   assert.equal(d2.bigSince, start + 106); // TRADE came up after the window started
-  assert.deepEqual(d2.finish.rows.map((r) => r[0]), ['Gap vs typical move', 'Big bets', 'Buyers vs sellers', 'Past charts']);
+  assert.deepEqual(d2.finish.rows.map((r) => r[0]), ['Gap vs typical move', 'Whales', 'Buyers vs sellers', 'Past charts']);
   // polymarket.com's bets in this window: one $300 bet on Up at 30¢ (not an underdog bet: those are 25¢ or less), from a
   // wallet with no record yet; Polymarket US since its feed opened (after the start); no fit yet, so the line is learning
   assert.equal(d2.finish.rows[1][2], 'polymarket.com, so far in this window\nUp: $300 (1 account, 0 top bettors)\nDown: none\nUnderdog: none\n\nPolymarket US, since the deck opened\nUp: none\nDown: none\nUnderdog: none\n\nUp and Down count bets of $200 or more. Underdog bets are $100 or more at 25¢ or less.\nStill learning from the windows you watch.');

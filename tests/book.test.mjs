@@ -256,7 +256,7 @@ const krSet = (b, side, price, qty) => krApply(b, 'update', { [side]: [{ price, 
   assert.deepEqual(bt.list(S)[0], { t: (T + 2000) / 1000, share: 'up', buy: true, px: 0.6056, usd: 54.5, qty: 90, fills: 2, mark: false });
   assert.equal(bt.add(tr('f', 1500, 'ORDER_INTENT_SELL_SHORT', 0.2, 300)), S); // sell Down at 80¢: $240, marked
   assert.deepEqual(bt.list(S).map((r) => [r.share, r.buy, r.usd, r.mark]), [['up', true, 54.5, false], ['down', false, 240, true], ['down', true, 85, false]]);
-  // as bets for the Big bets line: buys only, at the share's own price
+  // as bets for the Whales line: buys only, at the share's own price
   assert.deepEqual(bt.bets(S).map((x) => [x.up, +x.q.toFixed(4), x.usd]), [[1, 0.6056, 54.5], [-1, 0.85, 85]]);
   // another slug has its own list; retain() clears the rest (the window roll); 40 kept, newest first
   const S2 = S.replace('2145z', '2150z');

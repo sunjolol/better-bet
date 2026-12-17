@@ -262,7 +262,7 @@ const INTENT = {
 };
 const MERGE_MS = 60e3; // fills of one taker order arrive together; older merge keys are forgotten
 
-// Per slug: prints merged by intent and tradeTime ms, the $50+ rows newest first (all of them, for the Big bets line;
+// Per slug: prints merged by intent and tradeTime ms, the $50+ rows newest first (all of them, for the Whales line;
 // the deck lists the newest 40). add(trade) takes the `trade` object of a TRADE message and returns its slug when that
 // slug's list changed, else null. retain(slugs) forgets the rest (the window roll clears a slug).
 export function createBigTrades() {

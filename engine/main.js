@@ -9,7 +9,7 @@ import { DEFAULT_THETA } from './stats.js';
 import * as db from './db.js';
 import { loadSigner, signedFetch } from './keystore.js';
 import { gatewayGet, parseCandles, fetchOdds, fetchSettlement, clockOffsetOf } from './feeds.js';
-import { createMarketSocket } from './ws.js';
+import { createMarketSocket, renewDue } from './ws.js';
 import { createFillsPoller } from './fills.js';
 import { createRecorder, recSlugs, pruneRecording } from './recorder.js';
 import * as stats from './stats.js';
@@ -152,7 +152,7 @@ const sock = createMarketSocket({
   getSigner: getSign,
   sw,
   onBook: (slug, book, md) => { const at = engineNow(); model.books[slug] = { ...book, at }; model.ws.lastMsgAt = at; recorder.book(slug, book, md); },
-  onTrade: (t) => { recorder.trade(t); bigTrades.add(t); },
+  onTrade: (t) => { recorder.trade(t); bigTrades.add(t); if (t?.marketSlug) tradeSeenAt[t.marketSlug] = Date.now() / 1000; },
   // an error while TRADE is subscribed is taken as the server refusing it: drop it for 30 min with a plain resubscribe
   onError: (m) => {
     const t = Date.now();
@@ -317,8 +317,8 @@ function deckSlugs(nowSec) {
     if (p.role !== 'deck' || !p.open) continue;
     const { market: m } = marketFor(p, nowSec);
     if (m.asset !== 'btc') continue;
-    out.add(m.slug);
-    if (nowSec < m.end && m.end - nowSec <= 90) out.add(slugOf('btc', m.horizon, m.end));
+    out.add(m.slug); tradeOpens[m.slug] = [m.start, m.end];
+    if (nowSec < m.end && m.end - nowSec <= 90) { const nx = slugOf('btc', m.horizon, m.end); out.add(nx); tradeOpens[nx] = [m.end, 2 * m.end - m.start]; }
   }
   return [...out];
 }
@@ -326,11 +326,19 @@ function deckSlugs(nowSec) {
 // tradeSince: when each slug's TRADE feed last came up (the deck's "since 12:51 PM"); the Big trades of slugs it no
 // longer covers are dropped, which clears a window at its roll
 const tradeSince = {};
+// A deck left open across a window's start once listed no trades for 8 minutes of the new window (2026-12-16), with the
+// subscription made before it opened: so TRADE is renewed when a subscribed window opens if it was subscribed before,
+// and when a trading window has had no trade of any size for a minute since it opened or was last subscribed (a gap far
+// longer than any in the user's lists, where $50+ trades came 4 to 52 s apart), at most 3 times a window.
+const tradeOpens = {}, tradeSeenAt = {}, tradeSubAt = {}, tradeRenews = {}; // renewDue's 60 s and 3 times: the reasons above
 function tradesStep(tradeSet, nowSec) {
   const up = model.ws.status === 'open';
-  for (const k of Object.keys(tradeSince)) if (!up || !tradeSet.includes(k)) delete tradeSince[k];
-  if (up) for (const k of tradeSet) tradeSince[k] ??= Math.floor(nowSec);
+  for (const k of Object.keys(tradeSince)) if (!up || !tradeSet.includes(k)) { delete tradeSince[k]; delete tradeSubAt[k]; delete tradeRenews[k]; }
+  if (up) for (const k of tradeSet) { tradeSince[k] ??= Math.floor(nowSec); tradeSubAt[k] ??= nowSec; }
   bigTrades.retain(tradeSet);
+  const renew = up && tradeSet.some((k) => renewDue({ open: tradeOpens[k]?.[0], end: tradeOpens[k]?.[1], sub: tradeSubAt[k], seen: tradeSeenAt[k], renews: tradeRenews[k] }, nowSec));
+  if (renew) for (const k of tradeSet) { tradeSubAt[k] = nowSec; tradeRenews[k] = (tradeRenews[k] ?? 0) + 1; }
+  return renew;
 }
 
 // Coinbase and Kraken (about 100 KB/s together) run while a deck is open on a BTC window from 4 minutes before its start
@@ -367,7 +375,7 @@ function completeGrade(slug, upWon) {
   model.finishRec = finishRecord([...grades.values()]);
 }
 
-// ---------- Big bets (history.js betInputs; the wallet records grow in engine/intl.js) ----------
+// ---------- Whales (history.js betInputs; the wallet records grow in engine/intl.js) ----------
 // bigCfg: per window length, the bet size and the time the line counts, as research/big_bets.mjs measured best
 // (data/wallets.json); the values here only stand in if that file fails to load
 let bigCfg = { '15m': { T: 200, look: 'window' }, '5m': { T: 200, look: 'window' } }, walletModel = null;
@@ -384,7 +392,7 @@ const intl = createIntl({
 });
 let sweptSince = null;
 const judge = (w) => (wallets.has(w) && walletModel ? judgeOf(wallets.get(w), walletModel) : null);
-// the Big bets inputs for window m at second sec: { intl, us, T, moveT, span, usSpan }, a feed null when it is not
+// the Whales inputs for window m at second sec: { intl, us, T, moveT, span, usSpan }, a feed null when it is not
 // connected; its figures from the bets of the user's floor (BIG_USD) or more, its inputs from those of the measured size.
 // Polymarket US's trade feed runs only while a deck is open, so it counts from then when that is later (usSpan says so).
 function bigOf(m, sec) {
@@ -870,8 +878,8 @@ function tick() {
   const deckSet = Date.now() - deckRejectedAt < REJECT_MS ? [] : deckSlugs(nowSec);
   recTrade = canSign() && recSet.length > 0; deckTrade = canSign() && deckSet.length > 0;
   const tradeSet = recTrade || deckTrade ? [...new Set([...recSet, ...deckSet])] : [];
-  sock.setSlugs(canSign() ? [...(live ? watch.slugs : []), ...recSet] : [], { tradeSlugs: tradeSet });
-  tradesStep(tradeSet, nowSec);
+  const renew = tradesStep(tradeSet, nowSec);
+  sock.setSlugs(canSign() ? [...(live ? watch.slugs : []), ...recSet] : [], { tradeSlugs: tradeSet, renew });
   spotStep(shown.some(([p, m]) => p.role === 'deck' && p.open && m.asset === 'btc' && nowSec >= m.start - LEAD - 60 && nowSec < m.end));
   for (const m of new Map(shown.map(([, m]) => [m.slug, m])).values()) if (hasAids(m)) updateAids(m, nowSec);
   if (!sock.synced()) recStep(); // a resubscribe opens its gap now, not a tick after the new snapshot may already be in

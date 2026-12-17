@@ -44,7 +44,7 @@ export function mergeHistory(file, live = []) {
 // every fold holds some of its rows (10 UTC days of it): before that, some held-out days could never show whether it
 // helps, and a line seen on a few days can fit their windows perfectly and run its weight away. Until then its weight is 0
 // and its line says it is still learning.
-export const LINE_NAMES = ['Gap vs typical move', 'Big bets', 'Buyers vs sellers', 'Past charts'];
+export const LINE_NAMES = ['Gap vs typical move', 'Whales', 'Buyers vs sellers', 'Past charts'];
 // from no shrinking to speak of at the 60 days' size (1, never 0: no weight can run to infinity) to every weight pinned
 // near 0
 const LAMBDAS = [1, 10, 100, 1e3, 1e4, 1e5];
