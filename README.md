@@ -2,6 +2,8 @@
 
 A read-only companion for [Polymarket US](https://polymarket.us) crypto Up/Down windows, built around BTC 5m and 15m. It runs in Chrome and Vivaldi.
 
+![BetterBet: the deck above Polymarket's chart and the panel beside it](screenshots/betterbet.png)
+
 > **Not financial advice. Use at your own risk.** BetterBet shows prices, fees and your own history; it never places a bet for you, and nothing it shows is a recommendation.
 
 ## What it does
@@ -15,6 +17,22 @@ A read-only companion for [Polymarket US](https://polymarket.us) crypto Up/Down 
 - **Dashboard in its own tab.** Pages: Today, Journal, Stats, Tilt & habits, Costs, Market lab (historical base rates and a Strategy builder that tests your own rules on past windows) and Settings.
 - **Recorder (off by default).** Settings → Recorder records BTC 5m and 15m order books and trades for research and exports them as `.jsonl.gz`. While on, it keeps a live connection open on your API key whenever the browser is open; read the card before you turn it on.
 - **Read-only.** It never places, changes or cancels an order. The code has no order endpoints.
+
+## Screenshots
+
+The bets and trades in these screens are sample data.
+
+![Whale signal: the side to buy when a big polymarket.com bet matches a kind that paid when copied, with that kind's record after fees](screenshots/whale-signal.png)
+
+![The deck: the BTC order book as a heat map, the Reading gauge and the big trades](screenshots/deck.png)
+
+![Guardrails: a Stop card when the daily loss limit is hit, with the loss, fee and losing-streak bars](screenshots/guardrails.png)
+
+![Stats: results after fees by hour, weekday, entry price and market](screenshots/stats.png)
+
+![Strategy builder: a rule tested on past windows, with its result after fees](screenshots/strategy-builder.png)
+
+![Four looks: Frost, Obsidian, Instrument and Classic](screenshots/themes.png)
 
 ## Install
 
