@@ -390,7 +390,7 @@
     const v = f.value, vd = v && Math.round(v.worth * 100) - Math.round(v.cost * 100);
     const val = !v ? '<div class="val"></div>' : `<div class="val ${vd > 0 ? 'gain' : vd < 0 ? 'loss' : ''}"${tip(TIPS.value(v))}>${v.side === 'up' ? 'Up' : 'Down'} worth <b>${c0(v.worth)}</b> · costs ${c0(v.cost)}</div>`;
     return `${head}${g}<div class="score${up ? ' up' : ''}">${f.score == null ? F.DASH : `${up ? 'UP' : 'DOWN'} ${f.score}%`}</div>`
-      + `<div class="mk">${mp == null ? `Market: no odds right now` : `<i></i>Market${closed ? ' at close' : ''}: ${up ? 'Up' : 'Down'} ${pc(f.market)}`}</div>${val}`
+      + `<div class="mk">${mp == null ? `Market: no odds right now` : `<i></i>Market: ${up ? 'Up' : 'Down'} ${pc(f.market)}`}</div>${val}`
       + `<div class="why">${rows}</div><div class="rec"${tip(TIPS.record(r))}>${rec}</div></div>`;
   }
 
