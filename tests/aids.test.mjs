@@ -153,7 +153,7 @@ assert.deepEqual([pastCount({ paths: [] }, 4), pastCount(null, 4), pastCount({ p
 // The Reading's lines on known readings
 // a site's bets: each side [dollars, bets, accounts, top bettors]
 const side = ([usd, n, accounts, top] = [0, 0, 0, 0]) => ({ usd, n, accounts, top });
-const bet = (up, down, dogUp, dogDown) => ({ n: side(up).n + side(down).n, net: side(up).usd - side(down).usd, up: side(up), down: side(down), dog: { up: side(dogUp), down: side(dogDown) }, cols: [0, 0, 0] });
+const bet = (up, down, dogUp, dogDown, lateUp, lateDown) => ({ n: side(up).n + side(down).n, net: side(up).usd - side(down).usd, up: side(up), down: side(down), dog: { up: side(dogUp), down: side(dogDown) }, late: { up: side(lateUp), down: side(lateDown) }, cols: [0, 0, 0] });
 const fin = { btc: 45125, ptb: 45182, sig: 3.67, tau: 500, bets: { T: 200, span: 'so far in this window', intl: bet([1273, 3, 3, 1], [2513, 3, 2, 0], [100, 1, 1, 1]), us: null }, flow: { buy: 1.3e6, sell: 0.9e6, secs: 119 }, past: { up: 2, n: 8 } };
 const fs = finishScore(fin);
 const v1 = 2 * Phi(zScore({ S: 45125, K: 45182, sigma: 3.67 / 45125, tau: 500 })) - 1;
@@ -161,20 +161,23 @@ const v = [v1, -1, 0.4 / 2.2, -0.5];
 fs.v.forEach((x, i) => near(x, v[i], 1e-9));
 assert.deepEqual(fs.rows, [
   ['Gap vs typical move', 'down', `BTC is $57 below the price to beat. A typical move in the time left is about $${Math.round(3.67 * Math.sqrt(effSeconds(500)))}.`, null],
-  ['Whales', 'down', 'polymarket.com, so far in this window\nUp: $1,273 (3 accounts, 1 top bettor)\nDown: $2,513 (2 accounts, 0 top bettors)\nUnderdog Up: $100 (1 account, 1 top bettor)\n\nUp and Down count bets of $200 or more. Underdog bets are $100 or more at 25¢ or less.', 'Down $1,240'],
+  ['Whales', 'down', 'polymarket.com, so far in this window\nUp: $1,273 (3 accounts, 1 top bettor)\nDown: $2,513 (2 accounts, 0 top bettors)\nUnderdog Up: $100 (1 account, 1 top bettor)\nTop bettors, second half: none\n\nUp and Down count bets of $200 or more. Underdog bets are $100 or more at 25¢ or less. Top bettors have made 25% or more on $5,000 or more staked.', 'Down $1,240'],
   ['Buyers vs sellers', 'up', '59% of the $2.2M of BTC traded in the last 2 minutes was bought at the asking price, so buyers are pushing.', null],
   ['Past charts', 'down', '6 of 8 similar past charts finished Down.', null],
 ]);
 const up = finishScore({ ...fin, btc: 45240, bets: null, flow: null, past: { up: 7, n: 8 } });
 assert.deepEqual([up.rows[1], up.rows[2][1], up.rows[2][2], up.rows[3][1]],
   [['Whales', 'flat', 'The whale feed is not connected.', null], 'flat', 'The trade feed is not connected.', 'up']);
-assert.deepEqual(finishScore({ ...fin, bets: { T: 500, intl: bet(), us: null } }).rows[1].slice(1), ['flat', 'polymarket.com, so far\nUp: none\nDown: none\nUnderdog: none\n\nUp and Down count bets of $500 or more. Underdog bets are $100 or more at 25¢ or less.', null]);
+assert.deepEqual(finishScore({ ...fin, bets: { T: 500, intl: bet(), us: null } }).rows[1].slice(1), ['flat', 'polymarket.com, so far\nUp: none\nDown: none\nUnderdog: none\nTop bettors, second half: none\n\nUp and Down count bets of $500 or more. Underdog bets are $100 or more at 25¢ or less. Top bettors have made 25% or more on $5,000 or more staked.', null]);
 // both sites, Polymarket US (no wallets, so bets counted) since its deck opened; the net is the two sites together
 assert.deepEqual(finishScore({ ...fin, bets: { T: 200, span: 'in the last 3 minutes', usSpan: 'since the deck opened', intl: bet([250, 1, 1, 0]), us: bet(undefined, [400, 2, 0, 0], undefined, [150, 1, 0, 0]) } }).rows[1].slice(1),
-  ['down', 'polymarket.com, in the last 3 minutes\nUp: $250 (1 account, 0 top bettors)\nDown: none\nUnderdog: none\n\nPolymarket US, since the deck opened\nUp: none\nDown: $400 (2 bets)\nUnderdog Down: $150 (1 bet)\n\nUp and Down count bets of $200 or more. Underdog bets are $100 or more at 25¢ or less.', 'Down $150']);
+  ['down', 'polymarket.com, in the last 3 minutes\nUp: $250 (1 account, 0 top bettors)\nDown: none\nUnderdog: none\nTop bettors, second half: none\n\nPolymarket US, since the deck opened\nUp: none\nDown: $400 (2 bets)\nUnderdog Down: $150 (1 bet)\n\nUp and Down count bets of $200 or more. Underdog bets are $100 or more at 25¢ or less. Top bettors have made 25% or more on $5,000 or more staked.', 'Down $150']);
+// the top bettors' second-half bets get their own lines, per side
+assert.match(finishScore({ ...fin, bets: { T: 200, intl: bet(undefined, undefined, undefined, undefined, [340, 1, 1, 1], [120, 2, 1, 1]), us: null } }).rows[1][2],
+  /\nTop bettors, second half, Up: \$340 \(1 account\)\nTop bettors, second half, Down: \$120 \(1 account\)\n\n/);
 // the needle counting bigger bets than the tip lists says so
 assert.match(finishScore({ ...fin, bets: { T: 200, moveT: 1000, intl: bet(), us: null } }).rows[1][2], /\nThe needle counts Up and Down bets of \$1,000 or more, the size that helped it call past windows, and all underdog bets\.$/);
-assert.equal(finishScore({ ...fin, bets: { T: 200, span: 'so far in this window', intl: null, us: bet() } }).rows[1][2], 'polymarket.com: not connected\n\nPolymarket US, so far in this window\nUp: none\nDown: none\nUnderdog: none\n\nUp and Down count bets of $200 or more. Underdog bets are $100 or more at 25¢ or less.');
+assert.equal(finishScore({ ...fin, bets: { T: 200, span: 'so far in this window', intl: null, us: bet() } }).rows[1][2], 'polymarket.com: not connected\n\nPolymarket US, so far in this window\nUp: none\nDown: none\nUnderdog: none\n\nUp and Down count bets of $200 or more. Underdog bets are $100 or more at 25¢ or less. Top bettors have made 25% or more on $5,000 or more staked.');
 assert.deepEqual(finishScore({ ...fin, past: { up: 4, n: 8 } }).rows[3], ['Past charts', 'flat', 'Similar past charts split 4 and 4.', null]);
 assert.deepEqual(finishScore({ ...fin, past: { up: 5, n: 8 } }).rows[3], ['Past charts', 'up', '5 of 8 similar past charts finished Up.', null]);
 assert.deepEqual(finishScore({ ...fin, past: null }).rows[3], ['Past charts', 'flat', 'No past charts yet.', null]);

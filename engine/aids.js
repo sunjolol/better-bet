@@ -282,13 +282,16 @@ export function finishScore({ btc, ptb, sig, tau, lockedAvg = null, bets = null,
   // the site names its wallets (polymarket.com), else the number of bets (Polymarket US is anonymous)
   const betText = () => {
     const { intl, us, T, moveT = T, span = 'so far', usSpan = span } = bets, s1 = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+    const late = (k, s) => `Top bettors, second half, ${k}: ${usd(s.usd)} (${s1(s.accounts, 'account')})`;
     const line = (name, s, w) => `${name}: ${usd(s.usd)} (${w ? `${s1(s.accounts, 'account')}, ${s1(s.top, 'top bettor')}` : s1(s.n, 'bet')})`;
     const block = (b, site, when, w) => [`${site}, ${when}`,
       b.up.n ? line('Up', b.up, w) : 'Up: none', b.down.n ? line('Down', b.down, w) : 'Down: none',
-      ...(b.dog.up.n || b.dog.down.n ? [b.dog.up.n && line('Underdog Up', b.dog.up, w), b.dog.down.n && line('Underdog Down', b.dog.down, w)] : ['Underdog: none'])];
+      ...(b.dog.up.n || b.dog.down.n ? [b.dog.up.n && line('Underdog Up', b.dog.up, w), b.dog.down.n && line('Underdog Down', b.dog.down, w)] : ['Underdog: none']),
+      // the top bettors' second-half bets: the bets whose copies paid (TOP_STAKE); only polymarket.com names its wallets
+      ...(!w ? [] : b.late.up.n || b.late.down.n ? [b.late.up.n && late('Up', b.late.up), b.late.down.n && late('Down', b.late.down)] : ['Top bettors, second half: none'])];
     // a blank line between the sites and before the definitions, so each block reads at a glance
     return [intl ? block(intl, 'polymarket.com', span, true).filter(Boolean).join('\n') : 'polymarket.com: not connected', us && block(us, 'Polymarket US', usSpan, false).filter(Boolean).join('\n'),
-      `Up and Down count bets of ${usd(T)} or more. Underdog bets are ${usd(DOG_USD)} or more at ${Math.round(DOG_Q * 100)}¢ or less.`
+      `Up and Down count bets of ${usd(T)} or more. Underdog bets are ${usd(DOG_USD)} or more at ${Math.round(DOG_Q * 100)}¢ or less. Top bettors have made ${Math.round(TOP_RETURN * 100)}% or more on ${usd(TOP_STAKE)} or more staked.`
       + (moveT > T ? `\nThe needle counts Up and Down bets of ${usd(moveT)} or more, the size that helped it call past windows, and all underdog bets.` : '')].filter(Boolean).join('\n\n');
   };
   const texts = [
@@ -307,6 +310,13 @@ export const LINE_LABELS = ['Gap vs typical move', 'Whales', 'Buyers vs sellers'
 // The user's floor for a big bet, which the Whales tip lists from, and their definition of an underdog bet: $100 or
 // more on a side priced 25¢ or less (2026-12-16). The size whose Up and Down bets move the needle is measured apart.
 export const BIG_USD = 200, DOG_USD = 100, DOG_Q = 0.25;
+// The smallest polymarket.com bet BetterBet keeps (engine/intl.js): every one builds the wallet records.
+export const FEED_USD = 50;
+// A top bettor: a polymarket.com wallet that has made 25% or more on $5,000 or more staked. research/whale_copy.mjs
+// (2026-12-16): copying such wallets' bets in the second half of a window made 2.4¢ a share after the fee on 15m windows
+// (514 trades) and 8.2¢ on 5m windows that played no part in choosing it; a 10% bar made less, so a stronger record
+// copies better. The user judges wallets by dollar profit, not win rate.
+export const TOP_STAKE = 5000, TOP_RETURN = 0.25;
 
 // ---------- grading (research/aid_records.mjs; plan §2.2) ----------
 

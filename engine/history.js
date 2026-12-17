@@ -10,7 +10,7 @@
 // rows[i] is i + 1 minutes after the start, so minutes left = rows.length − i.
 import { fee } from '../lib/math.js';
 import { LIGHTS, litIn } from '../lib/lights.js';
-import { LINES, DOG_USD, DOG_Q } from './aids.js';
+import { LINES, DOG_USD, DOG_Q, FEED_USD, TOP_STAKE, TOP_RETURN } from './aids.js';
 import { upCents } from './backtest.js';
 
 const Z90 = 1.645;
@@ -240,29 +240,30 @@ export function joinBets(bets) {
 // smallest size it counts, the log keeping one huge bet from swamping the rest.
 //   all: net dollars backing Up in bets of T or more;
 //   dog: the same over underdog bets (DOG_USD and DOG_Q), so the fit can weigh those apart from the rest;
-//   skill: net dollars in bets of T or more × each wallet's rating (judge(wallet).r), so wallets with better records
-//   count more and wallets whose bets have done worse than their prices count the other way. 0 without ratings
-//   (Polymarket US is anonymous).
-// up, down: the bets of T or more on each side; dog.up, dog.down: the underdog bets; each { usd, n, accounts, top }
-// (accounts: different wallets, top: those judge() calls top bettors; 0 without wallets).
+//   top: net dollars from top bettors (judge(wallet).top) in the window's second half (from mid on), of any size the feed
+//   keeps: copying those bets is what paid (aids.js TOP_STAKE). 0 without wallets (Polymarket US is anonymous).
+// up, down: the bets of T or more on each side; dog.up, dog.down: the underdog bets; late.up, late.down: the top
+// bettors' second-half bets; each { usd, n, accounts, top } (accounts: different wallets, top: those judge() calls top
+// bettors; 0 without wallets).
 const sq = (x, unit) => Math.sign(x) * Math.log1p(Math.abs(x) / unit);
-export function betInputs(bets, T, judge = null) {
+export function betInputs(bets, T, judge = null, mid = -Infinity) {
   const side = () => ({ usd: 0, n: 0, who: new Set(), top: new Set() });
-  const S = { up: side(), down: side() }, D = { up: side(), down: side() }, none = { r: 0, top: false };
-  let skill = 0, rated = 0;
+  const S = { up: side(), down: side() }, D = { up: side(), down: side() }, L = { up: side(), down: side() }, none = { top: false };
   const add = (s, b, j) => { s.usd += b.usd; s.n++; if (b.wallet) { s.who.add(b.wallet); if (j.top) s.top.add(b.wallet); } };
   for (const b of bets) {
     const j = (judge && b.wallet && judge(b.wallet)) || none, k = b.up > 0 ? 'up' : 'down';
-    if (b.usd >= T) { add(S[k], b, j); if (j.r) { rated++; skill += b.up * b.usd * j.r; } }
+    if (b.usd >= T) add(S[k], b, j);
     if (b.usd >= DOG_USD && b.q <= DOG_Q) add(D[k], b, j);
+    if (j.top && b.t >= mid) add(L[k], b, j);
   }
   const out = (s) => ({ usd: s.usd, n: s.n, accounts: s.who.size, top: s.top.size });
-  const net = S.up.usd - S.down.usd, dog = D.up.usd - D.down.usd;
-  return { n: S.up.n + S.down.n, net, skill, rated, up: out(S.up), down: out(S.down), dog: { up: out(D.up), down: out(D.down) }, cols: [sq(net, T), sq(dog, DOG_USD), sq(skill, T)] };
+  const net = S.up.usd - S.down.usd, dog = D.up.usd - D.down.usd, top = L.up.usd - L.down.usd;
+  return { n: S.up.n + S.down.n, net, top, up: out(S.up), down: out(S.down), dog: { up: out(D.up), down: out(D.down) }, late: { up: out(L.up), down: out(L.down) },
+    cols: [sq(net, T), sq(dog, DOG_USD), sq(top, FEED_USD)] };
 }
 
 // ---------- wallet ratings (the international site, where every trade names its wallet) ----------
-// A wallet's record over its settled big bets: n, e = Σ(won − q) (what its bets won beyond the prices paid), v = Σ q(1 − q)
+// A wallet's record over its settled bets: n, e = Σ(won − q) (what its bets won beyond the prices paid), v = Σ q(1 − q)
 // (the spread luck alone gives each bet). Its rating is its average beyond the prices, shrunk toward 0 by how much luck
 // could explain, in units of the spread of skill between wallets: ē·n / (n + k) / τ, where k = σ² / τ², σ² the average
 // bet's luck spread and τ² the spread of true skill between wallets (the spread of the wallets' averages less the part
@@ -275,16 +276,11 @@ export function ratingModel(records) {
   return tau2 > 0 ? { k: sv / N / tau2, tau: Math.sqrt(tau2), wallets: N } : { k: null, tau: 0, wallets: N };
 }
 export const ratingOf = (rec, M) => (rec?.n > 0 && M?.tau > 0 ? ((rec.e / rec.n) * rec.n) / (rec.n + M.k) / M.tau : 0);
-// A top bettor: a wallet whose record gives at least a 9 in 10 chance that its skill, not luck, beats the prices it pays
-// (in the model behind ratingOf its skill is rating·τ give or take τ·√(k / (n + k))). About 1 wallet in 70 on the 60 days,
-// with a top bettor's bet of $200 or more in 1 window in 5.
-const TOP_Z = 1.2816; // the normal curve's 90th percentile
-export function judgeOf(rec, M) {
-  const r = ratingOf(rec, M);
-  return { r, top: r > 0 && r * Math.sqrt((rec.n + M.k) / M.k) >= TOP_Z };
-}
+// A wallet's rating per share (r) and whether it is a top bettor by dollars (aids.js TOP_STAKE: staked S, profit P)
+export const judgeOf = (rec, M) => ({ r: ratingOf(rec, M), top: rec?.S >= TOP_STAKE && rec.P >= TOP_RETURN * rec.S });
 // a settled window's bets -> each wallet's record grows by one bet per side it backed (its pieces joined, at their
-// average price); upWon: the international result
+// average price), and by its dollars: S staked, P profit (a stake buys stake / price shares, each paying $1 if it wins);
+// upWon: the international result
 export function addRecords(recs, bets, upWon) {
   const per = new Map();
   for (const b of bets) {
@@ -293,8 +289,8 @@ export function addRecords(recs, bets, upWon) {
     g.usd += b.usd; g.sh += b.usd / b.q;
   }
   for (const g of per.values()) {
-    const q = g.usd / g.sh, won = (g.up > 0) === !!upWon ? 1 : 0, r = recs.get(g.wallet) ?? recs.set(g.wallet, { n: 0, e: 0, v: 0 }).get(g.wallet);
-    r.n++; r.e += won - q; r.v += q * (1 - q);
+    const q = g.usd / g.sh, won = (g.up > 0) === !!upWon ? 1 : 0, r = recs.get(g.wallet) ?? recs.set(g.wallet, { n: 0, e: 0, v: 0, S: 0, P: 0 }).get(g.wallet);
+    r.n++; r.e += won - q; r.v += q * (1 - q); r.S = (r.S ?? 0) + g.usd; r.P = (r.P ?? 0) + won * g.sh - g.usd;
   }
   return recs;
 }

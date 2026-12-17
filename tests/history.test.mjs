@@ -66,28 +66,32 @@ const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   assert.equal(recordAt(f, 0.7, 0.62), f.record[1]); assert.equal(recordAt(f, 0.5, 0.52), f.record[0]); assert.equal(recordAt(null, 0.5, 0.6), null);
 }
 
-// ---------- big bets and the wallet ratings ----------
+// ---------- whales and the wallet records ----------
 {
   // pieces of one order (a wallet, a side, a second) join at their average price; others stay apart
   const j = joinBets([{ t: 5, up: 1, q: 0.4, usd: 40, wallet: 'a' }, { t: 5, up: 1, q: 0.5, usd: 50, wallet: 'a' }, { t: 5, up: -1, q: 0.6, usd: 60, wallet: 'a' }, { t: 6, up: 1, q: 0.5, usd: 70, wallet: 'a' }, { t: 5, up: 1, q: 0.3, usd: 30 }, { t: 5, up: 1, q: 0.3, usd: 30 }]);
   assert.equal(j.length, 5); near(j[0].usd, 90); near(j[0].q, 90 / 200);
   // sizes of $200 or more count for Up and Down; underdog bets are $100 or more at 25¢ or less, whatever T is
-  const bs = [{ up: 1, q: 0.3, usd: 300, wallet: 'a' }, { up: -1, q: 0.8, usd: 500, wallet: 'b' }, { up: 1, q: 0.6, usd: 100, wallet: 'c' },
-    { up: 1, q: 0.25, usd: 100, wallet: 'a' }, { up: -1, q: 0.2, usd: 150, wallet: 'd' }, { up: -1, q: 0.2, usd: 99, wallet: 'e' }, { up: 1, q: 0.26, usd: 400, wallet: 'f' }];
-  const r = betInputs(bs, 200, (w) => ({ a: { r: 2, top: true }, b: { r: -1, top: false } })[w] ?? null);
-  assert.deepEqual([r.n, r.rated, r.net, r.skill], [3, 2, 200, 1100]);
+  // the top bettors' input: their bets from the window's middle on (here 100), any size
+  const bs = [{ t: 50, up: 1, q: 0.3, usd: 300, wallet: 'a' }, { t: 120, up: -1, q: 0.8, usd: 500, wallet: 'b' }, { t: 130, up: 1, q: 0.6, usd: 100, wallet: 'c' },
+    { t: 150, up: 1, q: 0.25, usd: 100, wallet: 'a' }, { t: 60, up: -1, q: 0.2, usd: 150, wallet: 'd' }, { t: 70, up: -1, q: 0.2, usd: 99, wallet: 'e' }, { t: 80, up: 1, q: 0.26, usd: 400, wallet: 'f' }];
+  const r = betInputs(bs, 200, (w) => ({ a: { r: 2, top: true }, b: { r: -1, top: false } })[w] ?? null, 100);
+  assert.deepEqual([r.n, r.net, r.top], [3, 200, 100]);
   assert.deepEqual([r.up, r.down], [{ usd: 700, n: 2, accounts: 2, top: 1 }, { usd: 500, n: 1, accounts: 1, top: 0 }]);
   assert.deepEqual(r.dog, { up: { usd: 100, n: 1, accounts: 1, top: 1 }, down: { usd: 150, n: 1, accounts: 1, top: 0 } });
-  near(r.cols[0], Math.log1p(1)); near(r.cols[1], -Math.log1p(0.5)); near(r.cols[2], Math.log1p(1100 / 200));
+  assert.deepEqual(r.late, { up: { usd: 100, n: 1, accounts: 1, top: 1 }, down: { usd: 0, n: 0, accounts: 0, top: 0 } });
+  near(r.cols[0], Math.log1p(1)); near(r.cols[1], -Math.log1p(0.5)); near(r.cols[2], Math.log1p(100 / 50));
   // Polymarket US: no wallets, so no accounts or top bettors
   assert.deepEqual(betInputs([{ up: 1, q: 0.1, usd: 250 }], 200).dog.up, { usd: 250, n: 1, accounts: 0, top: 0 });
-  // top bettor: a 9 in 10 chance its skill beats its prices (k 40, spread 0.066: 100 bets need about 6.3 wins above their prices)
-  const Mt = { tau: 0.066, k: 40 };
-  assert.deepEqual([judgeOf({ n: 100, e: 7, v: 20 }, Mt).top, judgeOf({ n: 100, e: 6, v: 20 }, Mt).top, judgeOf(undefined, Mt)], [true, false, { r: 0, top: false }]);
+  // top bettor: 25% or more made on $5,000 or more staked
+  const Mt = { tau: 0.066, k: 40 }, rec = (S, P) => ({ n: 30, e: 1, v: 6, S, P });
+  assert.deepEqual([judgeOf(rec(5000, 1250), Mt).top, judgeOf(rec(5000, 1249), Mt).top, judgeOf(rec(4999, 4000), Mt).top, judgeOf(undefined, Mt)], [true, false, false, { r: 0, top: false }]);
   assert.deepEqual(betInputs([], 200).cols, [0, 0, 0]);
   // records: one per wallet and side per window; won − price paid, and the luck spread q(1 − q)
   const recs = addRecords(new Map(), [{ up: 1, q: 0.4, usd: 40, wallet: 'a' }, { up: 1, q: 0.5, usd: 50, wallet: 'a' }, { up: -1, q: 0.3, usd: 30, wallet: 'b' }, { up: 1, q: 0.5, usd: 99 }], 1);
   const qa = 90 / 200; near(recs.get('a').e, 1 - qa); near(recs.get('a').v, qa * (1 - qa)); near(recs.get('b').e, -0.3); assert.equal(recs.size, 2);
+  // and in dollars: a staked $90 for 200 shares that won ($110 profit); b lost its $30
+  assert.deepEqual(['a', 'b'].map((w) => [recs.get(w).S, Math.round(recs.get(w).P)]), [[90, 110], [30, -30]]);
   // the rating model: no spread of skill beyond luck -> every rating 0; real spread -> shrunk ratings in its units
   const luckOnly = Array.from({ length: 400 }, (_, i) => { let e = 0; for (let k = 0; k < 20; k++) e += (rnd() < 0.5) - 0.5; return { n: 20, e, v: 5 }; });
   const M0 = ratingModel(luckOnly); assert.ok(M0.tau < 0.06, `luck alone ${M0.tau}`); // vs 0.11, the luck spread of 20 even bets

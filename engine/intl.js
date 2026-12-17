@@ -10,8 +10,9 @@
 //   missed day (about 400 requests) catches up in about an hour, in the background.
 // One request at a time. A refusal (429) or an error pauses everything for its Retry-After (60 s without one).
 import { joinBets } from './history.js';
+import { FEED_USD } from './aids.js';
 
-export const MIN_USD = 50;
+export const MIN_USD = FEED_USD;
 const TRADES = 'https://data-api.polymarket.com/v2/trades', GAMMA = 'https://gamma-api.polymarket.com/events';
 const LIVE_MS = 5e3, SWEEP_MS = 10e3, PAUSE_MS = 60e3, SETTLE_S = 120; // a result takes a minute or two to post
 const HZ = { '5m': 300, '15m': 900 };

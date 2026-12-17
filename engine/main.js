@@ -379,7 +379,7 @@ function completeGrade(slug, upWon) {
 // bigCfg: per window length, the bet size and the time the line counts, as research/big_bets.mjs measured best
 // (data/wallets.json); the values here only stand in if that file fails to load
 let bigCfg = { '15m': { T: 200, look: 'window' }, '5m': { T: 200, look: 'window' } }, walletModel = null;
-const wallets = new Map(), liveRecs = new Map(); // wallet -> { n, e, v }: the bundled records plus those since; those since alone
+const wallets = new Map(), liveRecs = new Map(); // wallet -> { n, e, v, S, P }: the bundled records plus those since; those since alone
 const intl = createIntl({
   onSettled(slug, bets, upWon) {
     addRecords(wallets, bets, upWon); addRecords(liveRecs, bets, upWon);
@@ -400,7 +400,7 @@ function bigOf(m, sec) {
   const mins = Math.round((sec - from) / 60), span = from > m.start ? `in the last ${mins} minute${mins === 1 ? '' : 's'}` : 'so far in this window';
   const keep = (bs) => bs && bs.filter((b) => b.t >= from && b.t < sec);
   const ib = keep(intl.bets(intlSlug(m.horizon, m.start))), ub = tradeSince[m.slug] != null ? keep(bigTrades.bets(m.slug)) : null;
-  const both = (bs, j) => bs && { ...betInputs(bs, BIG_USD, j), cols: betInputs(bs, T, j).cols };
+  const mid = (m.start + m.end) / 2, both = (bs, j) => bs && { ...betInputs(bs, BIG_USD, j, mid), cols: betInputs(bs, T, j, mid).cols };
   return { intl: both(ib, judge), us: both(ub, null), T: BIG_USD, moveT: T, span, usSpan: tradeSince[m.slug] > from ? 'since the deck opened' : span };
 }
 // the history row's line fields (5 on, history.js) from finishScore's lines, the past charts and the big bets
@@ -998,13 +998,13 @@ async function boot() {
   model.aidRecords = aidRecords;
   volHours = volRow?.v ?? {};
   if (walletFile?.big) bigCfg = walletFile.big;
-  for (const [w, [n, e, v]] of Object.entries(walletFile?.recs ?? {})) wallets.set(w, { n, e, v });
+  for (const [w, [n, e, v, S = 0, P = 0]] of Object.entries(walletFile?.recs ?? {})) wallets.set(w, { n, e, v, S, P });
   // a bundled file that reaches into the windows the records since hold would count those twice: those records start over
   // after its end (the sweep reads back a day, so most come back)
   const sw = sweptRow?.v, fileTo = walletFile?.to ?? 0, fresh = !sw?.from || fileTo < sw.from;
   if (fresh) sweptSince = sw?.from ?? null;
   else for (const { w } of walletRows) db.del('wallets', w).catch(report('wallets'));
-  for (const { w, ...r } of fresh ? walletRows : []) { liveRecs.set(w, r); const b = wallets.get(w); wallets.set(w, b ? { n: b.n + r.n, e: b.e + r.e, v: b.v + r.v } : { ...r }); }
+  for (const { w, ...r } of fresh ? walletRows : []) { liveRecs.set(w, r); const b = wallets.get(w); wallets.set(w, b ? { n: b.n + r.n, e: b.e + r.e, v: b.v + r.v, S: b.S + (r.S ?? 0), P: b.P + (r.P ?? 0) } : { S: 0, P: 0, ...r }); }
   walletModel = ratingModel(wallets.values());
   intl.sweptFrom(Math.max(fresh ? sw?.to ?? 0 : 0, fileTo));
   buildGrid(pastBin, gridRows, nowSec);
