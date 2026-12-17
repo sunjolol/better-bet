@@ -28,6 +28,7 @@ const fetchFn = async (u) => {
   I.tick([slug]); await flush();
   assert.deepEqual(I.bets(slug), [{ t: 5, up: -1, q: 0.2, usd: 200, wallet: '0xa' }, { t: 7, up: 1, q: 0.5, usd: 60, wallet: '0xc' }]); // the sale is not a bet
   assert.match(calls.at(-1), /filter_type=CASH&filter_amount=10&/, 'pieces of $10 or more, so an order filled in small pieces still adds up');
+  assert.ok(calls.at(-1).endsWith(`&at=${now}`), 'each read asks its own address, past the 5-minute cache');
   now += 1000; I.tick([slug]); await flush();
   assert.equal(calls.length, 2, 'under 5 s since the last read: no request');
   now += 4000; refuse = true; I.tick([slug]); await flush();

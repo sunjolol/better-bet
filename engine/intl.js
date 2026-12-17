@@ -27,7 +27,8 @@ export function betOf(t) {
   return { t: t.timestamp, up: t.outcome === 'Up' ? 1 : -1, q: t.price, usd: t.size * t.price, wallet: t.proxy_wallet };
 }
 
-export function createIntl({ fetchFn = (u) => fetch(u), nowMs = () => Date.now(), sweptTo = 0, onSettled = () => {}, onSwept = () => {} } = {}) {
+// cache: 'no-store' skips the browser's own copy (see bets)
+export function createIntl({ fetchFn = (u) => fetch(u, { cache: 'no-store' }), nowMs = () => Date.now(), sweptTo = 0, onSettled = () => {}, onSwept = () => {} } = {}) {
   const ids = new Map(); // slug -> { c, up } (up: 1 | 0 | null until settled) | null (no such window there)
   const live = new Map(); // slug -> { bets, at (ms of the last poll) }
   let want = [], busy = false, pauseUntil = 0, lastSweep = 0, state = 'off', swept = sweptTo;
@@ -44,11 +45,14 @@ export function createIntl({ fetchFn = (u) => fetch(u), nowMs = () => Date.now()
       ids.set(s, m ? { c: m.conditionId, up: px?.[0] === '1' ? 1 : px?.[1] === '1' ? 0 : null } : null);
     }
   }
-  async function bets(c) { // every taker buy of $50 or more so far, pieces of one order joined (each piece $10 or more)
-    const out = [];
+  // every taker buy of $50 or more so far, pieces of one order joined (each piece $10 or more). The trade list may be
+  // kept 5 minutes by polymarket.com's CDN and the browser (Cache-Control max-age=300): the same address gave the same
+  // list for 50 s and more while new bets came in (2026-12-17), so each read asks its own address (at=, the read's ms)
+  async function bets(c) {
+    const out = [], at = nowMs();
     let cur = null;
     do {
-      const d = await json(`${TRADES}?condition=${c}&filter_type=CASH&filter_amount=${FILL_USD}&limit=1000${cur ? `&cursor=${cur}` : ''}`);
+      const d = await json(`${TRADES}?condition=${c}&filter_type=CASH&filter_amount=${FILL_USD}&limit=1000${cur ? `&cursor=${cur}` : ''}&at=${at}`);
       for (const t of d.data ?? []) { const b = betOf(t); if (b) out.push(b); }
       cur = d.pagination?.has_more ? d.pagination.next_cursor : null;
     } while (cur);
