@@ -270,7 +270,7 @@ const signedStop = () => F.db.meta?.get('signedStop');
   assert.deepEqual(d2.finish.rows.map((r) => r[0]), ['Gap vs typical move', 'Whales', 'Buyers vs sellers', 'Past charts']);
   // polymarket.com's bets in this window: one $300 bet on Up at 30¢ (not an underdog bet: those are 25¢ or less), from a
   // wallet with no record yet; Polymarket US since its feed opened (after the start); no fit yet, so the line is learning
-  assert.equal(d2.finish.rows[1][2], 'polymarket.com, so far in this window\nUp: $300 (1 account, 0 top bettors)\nDown: none\nUnderdog: none\nTop bettors, second half: none\n\nPolymarket US, since the deck opened\nUp: none\nDown: none\nUnderdog: none\n\nUp and Down count bets of $200 or more. Underdog bets are $100 or more at 25¢ or less. Top bettors have made 25% or more on $5,000 or more staked.\nStill learning from the windows you watch.');
+  assert.equal(d2.finish.rows[1][2], 'polymarket.com, since betting opened on this window\nUp: $300 (1 account, 0 top bettors)\nDown: none\nUnderdog: none\nTop bettors, second half: none\n\nPolymarket US, since the deck opened\nUp: none\nDown: none\nUnderdog: none\n\nUp and Down count bets of $200 or more. Underdog bets are $100 or more at 25¢ or less. Top bettors have made 25% or more on $5,000 or more staked.\nStill learning from the windows you watch.');
   assert.deepEqual([d2.finish.rows[1][1], d2.finish.rows[1][3]], ['up', 'Up $300']); // the arrow is the way the bets lean, learned or not
   assert.equal(d2.finish.apart, null); // no fit yet, so no record of how far the needle and the market were apart
   assert.equal(d2.finish.rows[2][2], 'The trade feed is not connected. Still learning from the windows you watch.');
@@ -289,13 +289,18 @@ const signedStop = () => F.db.meta?.get('signedStop');
   // whales: no signal from the one $300 bet; four more wallets betting $300 on Up in the first half make five that agree
   assert.deepEqual([ps.whale.on, ps.whale.wait, ps.whale.sig, ps.whale.other], [4, false, null, null]);
   F.intl[`c-btc-updown-5m-${start}`].push(...['0x1', '0x2', '0x3', '0x4'].map((w, i) => ({ side: 'BUY', outcome: 'Up', price: 0.6, size: 500, timestamp: start + 70 + i, proxy_wallet: w })));
+  // and a $500 Down bet 10 s before the window opened: polymarket.com takes bets early; the tip and the figure count it
+  F.intl[`c-btc-updown-5m-${start}`].push({ side: 'BUY', outcome: 'Down', price: 0.5, size: 1000, timestamp: start - 10, proxy_wallet: '0xp' });
   F.tones.length = 0;
   await step(e, 6); // polymarket.com is read every 5 s
   await until(() => F.tones.length === 4, 'the whale chime played');
   assert.deepEqual(F.tones, [587, 880, 587, 880]);
   const wh = panel.last().whale;
-  assert.deepEqual([wh.sig.kind, wh.sig.side, wh.sig.what, wh.sig.rec.n, wh.today.n], ['Five wallets agree, first half', 'up', '5 wallets bet $1,500 on Up, and none on Down.', 573, 1]);
+  assert.deepEqual([wh.sig.kind, wh.sig.side, wh.sig.what, wh.sig.rec.n, wh.today.n], ['Five wallets agree, first half', 'up', '5 wallets bet $1,500 on Up, and 1 on Down.', 573, 1]); // the early Down bet counts: wallets agree from their first bet
   assert.deepEqual(F.db.meta.get('whaleLive').v.log.map((x) => [x.kind, x.side, x.upWon]), [['agree', 'up', null]]);
+  const dp = decks(deck).at(-1).finish.rows[1];
+  assert.match(dp[2], /^polymarket\.com, since betting opened on this window\nUp: \$1,500 \(5 accounts, 0 top bettors\)\nDown: \$500 \(1 account, 0 top bettors\)\n/);
+  assert.deepEqual([dp[1], dp[3]], ['up', 'Up $1,000']);
   F.intl[`c-btc-updown-5m-${start}`].splice(2); // back to the one bet the checks below count
   // the grid: each UTC hour of BTC's 5 s points the index has given, saved for Project's past charts and the typical move
   const hours = [...(F.db.grid?.values() ?? [])];

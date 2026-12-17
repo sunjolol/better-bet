@@ -467,10 +467,15 @@ function whaleStep(ms, nowSec) {
 function bigOf(m, sec) {
   const { T, look } = bigCfg[m.horizon], from = look === 'left' ? Math.max(m.start, sec - Math.max(FLOW_MIN, m.end - sec)) : m.start;
   const mins = Math.round((sec - from) / 60), span = from > m.start ? `in the last ${mins} minute${mins === 1 ? '' : 's'}` : 'so far in this window';
-  const keep = (bs) => bs && bs.filter((b) => b.t >= from && b.t < sec);
-  const ib = keep(intl.bets(intlSlug(m.horizon, m.start))), ub = tradeSince[m.slug] != null ? keep(bigTrades.bets(m.slug)) : null;
-  const mid = (m.start + m.end) / 2, both = (bs, j) => bs && { ...betInputs(bs, BIG_USD, j, mid), cols: betInputs(bs, T, j, mid).cols };
-  return { intl: both(ib, judge), us: both(ub, null), T: BIG_USD, moveT: T, span, usSpan: tradeSince[m.slug] > from ? 'since the deck opened' : span };
+  const keep = (bs, f = from) => bs && bs.filter((b) => b.t >= f && b.t < sec);
+  // polymarket.com takes bets on a window before it opens (Polymarket US only from its start; three $300+ bets came 7 to
+  // 13 s early on 2026-12-17): the figures count them, the needle's inputs (cols) only bets from the start, as in the
+  // research it was measured on (research/big_bets.mjs)
+  const pre = from === m.start, all = intl.bets(intlSlug(m.horizon, m.start)), ib = keep(all), ibAll = pre ? keep(all, -Infinity) : ib;
+  const ub = tradeSince[m.slug] != null ? keep(bigTrades.bets(m.slug)) : null;
+  const mid = (m.start + m.end) / 2, both = (bs, cs, j) => bs && { ...betInputs(bs, BIG_USD, j, mid), cols: betInputs(cs, T, j, mid).cols };
+  return { intl: both(ibAll, ib, judge), us: both(ub, ub, null), T: BIG_USD, moveT: T, span: pre ? 'since betting opened on this window' : span,
+    usSpan: tradeSince[m.slug] > from ? 'since the deck opened' : span };
 }
 // the history row's line fields (5 on, history.js) from finishScore's lines, the past charts and the big bets
 const tailOf = (v1, past, v3, big) => [k1000(v1), past, null, k1000(v3), ...(big?.intl?.cols ?? [null, null, null]).map(k1000), ...(big?.us?.cols.slice(0, 2) ?? [null, null]).map(k1000)];
