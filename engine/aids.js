@@ -278,13 +278,17 @@ export function finishScore({ btc, ptb, sig, tau, lockedAvg = null, bets = null,
   const span = !flow ? '' : flow.secs >= 90 ? `the last ${Math.round(flow.secs / 60)} minutes` : `the last ${Math.round(flow.secs / 5) * 5} seconds`;
   const v4 = past ? (2 * past.up - past.n) / past.n : 0, lead = past && (past.up * 2 >= past.n ? ['Up', past.up] : ['Down', past.n - past.up]);
   const v = [v1, v2, v3, v4], arrow = (x) => (x > 0.1 ? 'up' : x < -0.1 ? 'down' : 'flat');
-  const leads = (b) => (!b.net ? 'Up and Down are even' : `${b.net > 0 ? 'Up' : 'Down'} leads by ${usd(b.net)}`);
+  // one block per site, a line per side (the user's layout, 2026-12-16): dollars, then accounts and top bettors where
+  // the site names its wallets (polymarket.com), else the number of bets (Polymarket US is anonymous)
   const betText = () => {
-    const { intl, us, T, span = 'so far', usSpan = span } = bets;
-    const one = (b, site, when) => (!b.n ? `No bets of ${usd(T)} or more on ${site} ${when}.`
-      : `On ${site} ${when}, ${leads(b)} in ${b.n} bet${b.n === 1 ? '' : 's'} of ${usd(T)} or more${b.nd ? `, ${b.nd} on the underdog` : ''}.`);
-    return [intl && one(intl, 'polymarket.com', span) + (intl.rated && intl.skill ? ` Weighed by each wallet's record, it leans ${intl.skill > 0 ? 'Up' : 'Down'}.` : ''),
-      us && one(us, 'Polymarket US', usSpan)].filter(Boolean).join(' ');
+    const { intl, us, T, span = 'so far', usSpan = span } = bets, s1 = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+    const line = (name, s, w) => `${name}: ${usd(s.usd)} (${w ? `${s1(s.accounts, 'account')}, ${s1(s.top, 'top bettor')}` : s1(s.n, 'bet')})`;
+    const block = (b, site, when, w) => [`${site}, ${when}`,
+      b.up.n ? line('Up', b.up, w) : 'Up: none', b.down.n ? line('Down', b.down, w) : 'Down: none',
+      ...(b.dog.up.n || b.dog.down.n ? [b.dog.up.n && line('Underdog Up', b.dog.up, w), b.dog.down.n && line('Underdog Down', b.dog.down, w)] : ['Underdog: none'])];
+    // a blank line between the sites and before the definitions, so each block reads at a glance
+    return [intl ? block(intl, 'polymarket.com', span, true).filter(Boolean).join('\n') : 'polymarket.com: not connected', us && block(us, 'Polymarket US', usSpan, false).filter(Boolean).join('\n'),
+      `Up and Down count bets of ${usd(T)} or more. Underdog bets are ${usd(DOG_USD)} or more at ${Math.round(DOG_Q * 100)}¢ or less.`].filter(Boolean).join('\n\n');
   };
   const texts = [
     `${Math.round(Math.abs(gap)) ? `BTC is ${usd(gap)} ${side(gap)}` : 'BTC is at'} the price to beat. A typical move in the time left is about ${usd(sig * Math.sqrt(effSeconds(tau)))}.`,
@@ -299,6 +303,8 @@ export function finishScore({ btc, ptb, sig, tau, lockedAvg = null, bets = null,
   return { v, rows: LINE_LABELS.map((l, i) => [l, arrow(v[i]), texts[i], figures[i]]) };
 }
 export const LINE_LABELS = ['Gap vs typical move', 'Big bets', 'Buyers vs sellers', 'Past charts'];
+// The user's definition of an underdog bet (2026-12-16): $100 or more on a side priced 25¢ or less.
+export const DOG_USD = 100, DOG_Q = 0.25;
 
 // ---------- grading (research/aid_records.mjs; plan §2.2) ----------
 

@@ -1,6 +1,6 @@
 // engine/history.js: the window history, the Reading's fit, the value-snipe replay and the base rates.
 import assert from 'node:assert/strict';
-import { mergeHistory, asFile, fitReading, featuresOf, needleOf, worthOf, linePushes, lineLearned, recordAt, joinBets, betInputs, ratingModel, ratingOf, addRecords, snipesOf, snipeFigures, baseRatesOf, aidRecordsOf, coneWidthOf, conesOf, zKey, hourSigma, hoursOf, volByHourOf } from '../engine/history.js';
+import { mergeHistory, asFile, fitReading, featuresOf, needleOf, worthOf, linePushes, lineLearned, recordAt, joinBets, betInputs, ratingModel, ratingOf, judgeOf, addRecords, snipesOf, snipeFigures, baseRatesOf, aidRecordsOf, coneWidthOf, conesOf, zKey, hourSigma, hoursOf, volByHourOf } from '../engine/history.js';
 import { halfTimeOf, gradeHalf, gridOf, LINES } from '../engine/aids.js';
 import { LIGHTS, lightCode, litIn } from '../lib/lights.js';
 import { fee } from '../lib/math.js';
@@ -71,10 +71,19 @@ const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   // pieces of one order (a wallet, a side, a second) join at their average price; others stay apart
   const j = joinBets([{ t: 5, up: 1, q: 0.4, usd: 40, wallet: 'a' }, { t: 5, up: 1, q: 0.5, usd: 50, wallet: 'a' }, { t: 5, up: -1, q: 0.6, usd: 60, wallet: 'a' }, { t: 6, up: 1, q: 0.5, usd: 70, wallet: 'a' }, { t: 5, up: 1, q: 0.3, usd: 30 }, { t: 5, up: 1, q: 0.3, usd: 30 }]);
   assert.equal(j.length, 5); near(j[0].usd, 90); near(j[0].q, 90 / 200);
-  const bs = [{ up: 1, q: 0.3, usd: 300, wallet: 'a' }, { up: -1, q: 0.8, usd: 500, wallet: 'b' }, { up: 1, q: 0.6, usd: 100, wallet: 'c' }];
-  const r = betInputs(bs, 200, (w) => ({ a: 2, b: -1 })[w] ?? 0);
-  assert.deepEqual([r.n, r.nd, r.rated, r.net, r.skill], [2, 1, 2, -200, 1100]);
-  near(r.cols[0], -Math.log1p(1)); near(r.cols[1], Math.log1p(1.5)); near(r.cols[2], Math.log1p(5.5));
+  // sizes of $200 or more count for Up and Down; underdog bets are $100 or more at 25¢ or less, whatever T is
+  const bs = [{ up: 1, q: 0.3, usd: 300, wallet: 'a' }, { up: -1, q: 0.8, usd: 500, wallet: 'b' }, { up: 1, q: 0.6, usd: 100, wallet: 'c' },
+    { up: 1, q: 0.25, usd: 100, wallet: 'a' }, { up: -1, q: 0.2, usd: 150, wallet: 'd' }, { up: -1, q: 0.2, usd: 99, wallet: 'e' }, { up: 1, q: 0.26, usd: 400, wallet: 'f' }];
+  const r = betInputs(bs, 200, (w) => ({ a: { r: 2, top: true }, b: { r: -1, top: false } })[w] ?? null);
+  assert.deepEqual([r.n, r.rated, r.net, r.skill], [3, 2, 200, 1100]);
+  assert.deepEqual([r.up, r.down], [{ usd: 700, n: 2, accounts: 2, top: 1 }, { usd: 500, n: 1, accounts: 1, top: 0 }]);
+  assert.deepEqual(r.dog, { up: { usd: 100, n: 1, accounts: 1, top: 1 }, down: { usd: 150, n: 1, accounts: 1, top: 0 } });
+  near(r.cols[0], Math.log1p(1)); near(r.cols[1], -Math.log1p(0.5)); near(r.cols[2], Math.log1p(1100 / 200));
+  // Polymarket US: no wallets, so no accounts or top bettors
+  assert.deepEqual(betInputs([{ up: 1, q: 0.1, usd: 250 }], 200).dog.up, { usd: 250, n: 1, accounts: 0, top: 0 });
+  // top bettor: a 9 in 10 chance its skill beats its prices (k 40, spread 0.066: 100 bets need about 6.3 wins above their prices)
+  const Mt = { tau: 0.066, k: 40 };
+  assert.deepEqual([judgeOf({ n: 100, e: 7, v: 20 }, Mt).top, judgeOf({ n: 100, e: 6, v: 20 }, Mt).top, judgeOf(undefined, Mt)], [true, false, { r: 0, top: false }]);
   assert.deepEqual(betInputs([], 200).cols, [0, 0, 0]);
   // records: one per wallet and side per window; won − price paid, and the luck spread q(1 − q)
   const recs = addRecords(new Map(), [{ up: 1, q: 0.4, usd: 40, wallet: 'a' }, { up: 1, q: 0.5, usd: 50, wallet: 'a' }, { up: -1, q: 0.3, usd: 30, wallet: 'b' }, { up: 1, q: 0.5, usd: 99 }], 1);

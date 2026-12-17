@@ -5,12 +5,12 @@
 // Row: [Up bid ¢, Up ask ¢, gap $ (BTC − price to beat), stale (1: bid and ask as the minute before), lights code
 // (lib/lights.js lightCode), gap line × 1000, past charts that finished Up (of LINES), walls line × 1000 (no longer
 // written: walls left the gauge 2026-12-16), buyers vs sellers line × 1000, then the big bets inputs × 1000
-// (betInputs cols): international all, underdog, skill, Polymarket US all, underdog]. The bundled rows have no walls,
+// (betInputs cols): international all, underdog ($100 or more at 25¢ or less), skill, Polymarket US all, underdog]. The bundled rows have no walls,
 // buyers vs sellers or Polymarket US bets: those were never recorded then.
 // rows[i] is i + 1 minutes after the start, so minutes left = rows.length − i.
 import { fee } from '../lib/math.js';
 import { LIGHTS, litIn } from '../lib/lights.js';
-import { LINES } from './aids.js';
+import { LINES, DOG_USD, DOG_Q } from './aids.js';
 import { upCents } from './backtest.js';
 
 const Z90 = 1.645;
@@ -236,23 +236,29 @@ export function joinBets(bets) {
   }
   return [...by.values()];
 }
-// One source's three inputs from its bets of T dollars or more, each as sign·log(1 + |x| / T): in units of one T-sized
-// bet, the log keeping one huge bet from swamping the rest.
-//   all: net dollars backing Up;
-//   dog: the same over bets on the underdog (q < 0.5), so the fit can weigh those more than bets on the favorite;
-//   skill: net dollars × each wallet's rating (ratingOf), so wallets with better records count more and wallets whose
-//   bets have done worse than their prices count the other way. 0 without ratings (Polymarket US is anonymous).
-const sq = (x, T) => Math.sign(x) * Math.log1p(Math.abs(x) / T);
-export function betInputs(bets, T, rating = null) {
-  let all = 0, dog = 0, skill = 0, n = 0, nd = 0, rated = 0;
+// One source's inputs and what its tip lists. Each input is sign·log(1 + |x| / unit): in units of one bet of the
+// smallest size it counts, the log keeping one huge bet from swamping the rest.
+//   all: net dollars backing Up in bets of T or more;
+//   dog: the same over underdog bets (DOG_USD and DOG_Q), so the fit can weigh those apart from the rest;
+//   skill: net dollars in bets of T or more × each wallet's rating (judge(wallet).r), so wallets with better records
+//   count more and wallets whose bets have done worse than their prices count the other way. 0 without ratings
+//   (Polymarket US is anonymous).
+// up, down: the bets of T or more on each side; dog.up, dog.down: the underdog bets; each { usd, n, accounts, top }
+// (accounts: different wallets, top: those judge() calls top bettors; 0 without wallets).
+const sq = (x, unit) => Math.sign(x) * Math.log1p(Math.abs(x) / unit);
+export function betInputs(bets, T, judge = null) {
+  const side = () => ({ usd: 0, n: 0, who: new Set(), top: new Set() });
+  const S = { up: side(), down: side() }, D = { up: side(), down: side() }, none = { r: 0, top: false };
+  let skill = 0, rated = 0;
+  const add = (s, b, j) => { s.usd += b.usd; s.n++; if (b.wallet) { s.who.add(b.wallet); if (j.top) s.top.add(b.wallet); } };
   for (const b of bets) {
-    if (!(b.usd >= T)) continue;
-    n++; all += b.up * b.usd;
-    if (b.q < 0.5) { nd++; dog += b.up * b.usd; }
-    const r = rating ? rating(b.wallet) : 0;
-    if (r) { rated++; skill += b.up * b.usd * r; }
+    const j = (judge && b.wallet && judge(b.wallet)) || none, k = b.up > 0 ? 'up' : 'down';
+    if (b.usd >= T) { add(S[k], b, j); if (j.r) { rated++; skill += b.up * b.usd * j.r; } }
+    if (b.usd >= DOG_USD && b.q <= DOG_Q) add(D[k], b, j);
   }
-  return { n, nd, rated, net: all, skill, cols: [sq(all, T), sq(dog, T), sq(skill, T)] };
+  const out = (s) => ({ usd: s.usd, n: s.n, accounts: s.who.size, top: s.top.size });
+  const net = S.up.usd - S.down.usd, dog = D.up.usd - D.down.usd;
+  return { n: S.up.n + S.down.n, net, skill, rated, up: out(S.up), down: out(S.down), dog: { up: out(D.up), down: out(D.down) }, cols: [sq(net, T), sq(dog, DOG_USD), sq(skill, T)] };
 }
 
 // ---------- wallet ratings (the international site, where every trade names its wallet) ----------
@@ -269,6 +275,14 @@ export function ratingModel(records) {
   return tau2 > 0 ? { k: sv / N / tau2, tau: Math.sqrt(tau2), wallets: N } : { k: null, tau: 0, wallets: N };
 }
 export const ratingOf = (rec, M) => (rec?.n > 0 && M?.tau > 0 ? ((rec.e / rec.n) * rec.n) / (rec.n + M.k) / M.tau : 0);
+// A top bettor: a wallet whose record gives at least a 9 in 10 chance that its skill, not luck, beats the prices it pays
+// (in the model behind ratingOf its skill is rating·τ give or take τ·√(k / (n + k))). About 1 wallet in 70 on the 60 days,
+// with a top bettor's bet of $200 or more in 1 window in 5.
+const TOP_Z = 1.2816; // the normal curve's 90th percentile
+export function judgeOf(rec, M) {
+  const r = ratingOf(rec, M);
+  return { r, top: r > 0 && r * Math.sqrt((rec.n + M.k) / M.k) >= TOP_Z };
+}
 // a settled window's bets -> each wallet's record grows by one bet per side it backed (its pieces joined, at their
 // average price); upWon: the international result
 export function addRecords(recs, bets, upWon) {

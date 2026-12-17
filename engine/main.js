@@ -18,7 +18,7 @@ import { initialGuard, evaluate, applyAction } from './guardrails.js';
 import * as alerts from './alerts.js';
 import { marketFor, watchOf, isView, hasAids, buildPanelState, buildDashState, sidesOf, upChanceOf, valueFor, ptbOf, phaseOf, lockInOf, finishRecord } from './state.js';
 import { gridOf, minutePoints, sigUsd, wavesAt, projectAt, pastLibrary, pastCount, finishScore, halfTimeOf, gradeHalf, FLOW_MIN, LINES } from './aids.js';
-import { needleOf, worthOf, linePushes, lineLearned, recordAt, featuresOf, betInputs, ratingModel, ratingOf, addRecords, hourSigma, zKey } from './history.js';
+import { needleOf, worthOf, linePushes, lineLearned, recordAt, featuresOf, betInputs, ratingModel, judgeOf, addRecords, hourSigma, zKey } from './history.js';
 import { createIntl, intlSlug } from './intl.js';
 import { fee } from '../lib/math.js';
 import { createSpotFeeds } from './spot.js';
@@ -383,7 +383,7 @@ const intl = createIntl({
   onSwept: (t) => { sweptSince ??= t; db.put('meta', { k: 'intlSwept', v: { from: sweptSince, to: t } }).catch(report('wallets')); },
 });
 let sweptSince = null;
-const rating = (w) => ratingOf(wallets.get(w), walletModel);
+const judge = (w) => (wallets.has(w) && walletModel ? judgeOf(wallets.get(w), walletModel) : null);
 // the Big bets inputs for window m at second sec: { intl, us, T, span, usSpan }, a feed null when it is not connected.
 // Polymarket US's trade feed runs only while a deck is open, so it counts from then when that is later (usSpan says so).
 function bigOf(m, sec) {
@@ -391,7 +391,7 @@ function bigOf(m, sec) {
   const mins = Math.round((sec - from) / 60), span = from > m.start ? `in the last ${mins} minute${mins === 1 ? '' : 's'}` : 'so far in this window';
   const keep = (bs) => bs && bs.filter((b) => b.t >= from && b.t < sec);
   const ib = keep(intl.bets(intlSlug(m.horizon, m.start))), ub = tradeSince[m.slug] != null ? keep(bigTrades.bets(m.slug)) : null;
-  return { intl: ib && betInputs(ib, T, rating), us: ub && betInputs(ub, T), T, span, usSpan: tradeSince[m.slug] > from ? 'since the deck opened' : span };
+  return { intl: ib && betInputs(ib, T, judge), us: ub && betInputs(ub, T), T, span, usSpan: tradeSince[m.slug] > from ? 'since the deck opened' : span };
 }
 // the history row's line fields (5 on, history.js) from finishScore's lines, the past charts and the big bets
 const tailOf = (v1, past, v3, big) => [k1000(v1), past, null, k1000(v3), ...(big?.intl?.cols ?? [null, null, null]).map(k1000), ...(big?.us?.cols.slice(0, 2) ?? [null, null]).map(k1000)];
@@ -419,7 +419,7 @@ function finishOf(m, ptb, nowSec) {
   const fit = model.learned?.fits?.[m.horizon], x = featuresOf([0, 0, 0, 0, 0, ...tail]), P = needleOf(fit, x), L = Math.log(P / (1 - P));
   const rows = f0.rows.map(([l, dir, t, fig], i) => {
     const pts = Math.round(100 * (P - sig(L - linePushes(fit, x)[i]))), learning = !lineLearned(fit, i);
-    return [l, dir, `${t} ${learning ? 'Still learning from the windows you watch.' : pts ? `Moves the needle ${Math.abs(pts)} point${Math.abs(pts) === 1 ? '' : 's'} toward ${pts > 0 ? 'Up' : 'Down'}.` : 'Not moving the needle now.'}`, fig];
+    return [l, dir, `${t}${t.includes('\n') ? '\n' : ' '}${learning ? 'Still learning from the windows you watch.' : pts ? `Moves the needle ${Math.abs(pts)} point${Math.abs(pts) === 1 ? '' : 's'} toward ${pts > 0 ? 'Up' : 'Down'}.` : 'Not moving the needle now.'}`, fig];
   });
   const f = { chance: P, side: P >= 0.5 ? 'up' : 'down', score: Math.round(100 * Math.max(P, 1 - P)) };
   // value: what the worth fit says a share is worth (the market's odds moved by as much of the lines' push as has paid

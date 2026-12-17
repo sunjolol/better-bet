@@ -130,7 +130,8 @@
   .why { margin-top: 12px; border-top: 1px solid var(--dk-rule); }
   .why div { display: flex; align-items: center; gap: 6px; height: 27px; font-size: 12.5px; color: var(--text-2); border-bottom: 1px solid var(--dk-rule); cursor: help; }
   .why svg { flex: none; }
-  .why .fig { margin-left: auto; font-weight: 600; color: var(--text-1); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .why div > span:not(.fig) { white-space: nowrap; }
+  .why .fig { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--text-1); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .why .fig.up { color: var(--up-text); }
   .why .fig.down { color: var(--down-text); }
   .rec { margin-top: auto; white-space: nowrap; font: 500 11px/17px var(--font-sans); letter-spacing: -.01em; color: var(--text-3); cursor: help; }
@@ -160,6 +161,7 @@
   .r.tb.t2, .r.tb.t3 { --text-3: var(--text-1); --text-2: var(--text-1); --up-text: var(--text-1); --down-text: var(--text-1); }
   .up { color: var(--up-text); } .down { color: var(--down-text); }
   .tip { position: absolute; z-index: 10; max-width: 250px; padding: 8px 10px; border-radius: 6px; white-space: pre-line; font-size: 12px; line-height: 17px; color: var(--text-1); background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line-strong), 0 8px 20px rgba(0,0,0,.45); pointer-events: none; }
+  .tip.list { max-width: 330px; } /* a tip that lists figures line by line (Big bets): each line on one line */
   .tip::first-line { font-weight: 600; color: var(--text-1); }
 
   /* Instrument: the approved r6 plate. A machined light plate with an engraved title, a gunmetal screen, dark glass cells */
@@ -483,6 +485,7 @@
     function show(t, fresh) {
       cur = t;
       tipEl.textContent = t.getAttribute('data-tip');
+      tipEl.classList.toggle('list', tipEl.textContent.split('\n').length > 5);
       tipEl.hidden = false;
       const D = dk.getBoundingClientRect(), sc = D.width / dk.offsetWidth || 1;
       if (fresh || !rel) { // under the element, or over it if there is no room; a tall one (the heat) by the pointer instead

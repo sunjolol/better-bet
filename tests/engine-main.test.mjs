@@ -260,9 +260,9 @@ const signedStop = () => F.db.meta?.get('signedStop');
   assert.ok(d2.px.length > 100 && d2.px.every(([t, p]) => (t - start) % 2 === 0 && p > 44900), 'BTC every 2 s from start − 180 s');
   assert.equal(d2.bigSince, start + 106); // TRADE came up after the window started
   assert.deepEqual(d2.finish.rows.map((r) => r[0]), ['Gap vs typical move', 'Big bets', 'Buyers vs sellers', 'Past charts']);
-  // polymarket.com's bets in this window: one $300 bet on Up at 30¢ (the underdog); Polymarket US since its feed opened
-  // (after the start); no fit yet, so the line is learning
-  assert.equal(d2.finish.rows[1][2], 'On polymarket.com so far in this window, Up leads by $300 in 1 bet of $200 or more, 1 on the underdog. No bets of $200 or more on Polymarket US since the deck opened. Still learning from the windows you watch.');
+  // polymarket.com's bets in this window: one $300 bet on Up at 30¢ (not an underdog bet: those are 25¢ or less), from a
+  // wallet with no record yet; Polymarket US since its feed opened (after the start); no fit yet, so the line is learning
+  assert.equal(d2.finish.rows[1][2], 'polymarket.com, so far in this window\nUp: $300 (1 account, 0 top bettors)\nDown: none\nUnderdog: none\n\nPolymarket US, since the deck opened\nUp: none\nDown: none\nUnderdog: none\n\nUp and Down count bets of $200 or more. Underdog bets are $100 or more at 25¢ or less.\nStill learning from the windows you watch.');
   assert.deepEqual([d2.finish.rows[1][1], d2.finish.rows[1][3]], ['up', 'Up $300']); // the arrow is the way the bets lean, learned or not
   assert.equal(d2.finish.apart, null); // no fit yet, so no record of how far the needle and the market were apart
   assert.equal(d2.finish.rows[2][2], 'The trade feed is not connected. Still learning from the windows you watch.');
