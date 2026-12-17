@@ -263,7 +263,7 @@ const signedStop = () => F.db.meta?.get('signedStop');
   // polymarket.com's bets in this window: one $300 bet on Up at 30¢ (the underdog); Polymarket US since its feed opened
   // (after the start); no fit yet, so the line is learning
   assert.equal(d2.finish.rows[1][2], 'On polymarket.com so far in this window, Up leads by $300 in 1 bet of $200 or more, 1 on the underdog. No bets of $200 or more on Polymarket US since the deck opened. Still learning from the windows you watch.');
-  assert.deepEqual([d2.finish.rows[1][1], d2.finish.rows[1][3]], ['flat', 'Up $300']);
+  assert.deepEqual([d2.finish.rows[1][1], d2.finish.rows[1][3]], ['up', 'Up $300']); // the arrow is the way the bets lean, learned or not
   assert.equal(d2.finish.apart, null); // no fit yet, so no record of how far the needle and the market were apart
   assert.equal(d2.finish.rows[2][2], 'The trade feed is not connected. Still learning from the windows you watch.');
   assert.deepEqual(d2.finish.record, { n: 0, right: null, market: null, need: 30, at: '2 minutes left' });

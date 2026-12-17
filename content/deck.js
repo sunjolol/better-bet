@@ -131,6 +131,8 @@
   .why div { display: flex; align-items: center; gap: 6px; height: 27px; font-size: 12.5px; color: var(--text-2); border-bottom: 1px solid var(--dk-rule); cursor: help; }
   .why svg { flex: none; }
   .why .fig { margin-left: auto; font-weight: 600; color: var(--text-1); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .why .fig.up { color: var(--up-text); }
+  .why .fig.down { color: var(--down-text); }
   .rec { margin-top: auto; white-space: nowrap; font: 500 11px/17px var(--font-sans); letter-spacing: -.01em; color: var(--text-3); cursor: help; }
   .rec b { color: var(--text-1); font-weight: 600; }
   /* big trades */
@@ -361,7 +363,7 @@
       + (mp == null ? '' : `<path d="M${xy(mp, R - SW / 2 - 3)}L${xy(mp, R + SW / 2 + 3)}" style="stroke:var(--dk-mk);stroke-width:3;stroke-linecap:round;filter:var(--dk-glow)"/>`)
       + (sp == null ? '' : `<path d="M${cx} ${cy}L${xy(sp, R - 15)}" style="stroke:var(--dk-ink);stroke-width:3;stroke-linecap:round"/>`) + `<circle cx="${cx}" cy="${cy}" r="5.5" style="fill:var(--dk-ink);stroke:var(--dk-ring);stroke-width:1.5"/>`
       + end(0, 'DOWN', 'var(--down-text)') + end(1, 'UP', 'var(--up-text)') + '</svg>';
-    const rows = (f.rows || []).map(([l, dir, t, fig]) => `<div${tip(`${l}\n${t}`)}>${arrow(dir)}<span>${esc(l)}</span>${fig ? `<span class="fig">${esc(fig)}</span>` : ''}</div>`).join('');
+    const rows = (f.rows || []).map(([l, dir, t, fig]) => `<div${tip(`${l}\n${t}`)}>${arrow(dir)}<span>${esc(l)}</span>${fig ? `<span class="fig ${dir}">${esc(fig)}</span>` : ''}</div>`).join('');
     const r = { n: 0, need: 30, at: 'the checkpoint', ...f.record };
     const rec = r.n >= r.need && r.right != null
       ? `Picked the winner <b>${pc(r.right)}</b><br>Market’s favorite won <b>${r.market == null ? F.DASH : pc(r.market)}</b>`

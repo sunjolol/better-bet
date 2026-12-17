@@ -414,11 +414,12 @@ function finishOf(m, ptb, nowSec) {
   const tail = tailOf(f0.v[0], past?.n === LINES ? past.up : null, flow?.secs >= FLOW_MIN ? f0.v[2] : null, big);
   lineMemo[m.slug] = { sec, tail };
   // the needle: the charts' own chance from the lines alone, weighed as each has called past windows (history.js); never
-  // the market's odds, which the tick shows. Each line's arrow is its push on the needle, in whole points.
+  // the market's odds, which the tick shows. Each line's arrow is the way it points (finishScore); its tip says how far
+  // it moves the needle, in whole points.
   const fit = model.learned?.fits?.[m.horizon], x = featuresOf([0, 0, 0, 0, 0, ...tail]), P = needleOf(fit, x), L = Math.log(P / (1 - P));
-  const rows = f0.rows.map(([l, , t, fig], i) => {
+  const rows = f0.rows.map(([l, dir, t, fig], i) => {
     const pts = Math.round(100 * (P - sig(L - linePushes(fit, x)[i]))), learning = !lineLearned(fit, i);
-    return [l, pts > 0 ? 'up' : pts < 0 ? 'down' : 'flat', `${t} ${learning ? 'Still learning from the windows you watch.' : pts ? `Moves the needle ${Math.abs(pts)} point${Math.abs(pts) === 1 ? '' : 's'} toward ${pts > 0 ? 'Up' : 'Down'}.` : 'Not moving the needle now.'}`, fig];
+    return [l, dir, `${t} ${learning ? 'Still learning from the windows you watch.' : pts ? `Moves the needle ${Math.abs(pts)} point${Math.abs(pts) === 1 ? '' : 's'} toward ${pts > 0 ? 'Up' : 'Down'}.` : 'Not moving the needle now.'}`, fig];
   });
   const f = { chance: P, side: P >= 0.5 ? 'up' : 'down', score: Math.round(100 * Math.max(P, 1 - P)) };
   // value: what the worth fit says a share is worth (the market's odds moved by as much of the lines' push as has paid
