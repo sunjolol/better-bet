@@ -285,10 +285,13 @@
       if (!W) return '';
       const age = (t) => Math.max(0, Math.round(s.now / 1000 - t)); // at: the whale's bet, in seconds
       const ago = (t) => { const n = age(t); return n < 60 ? `${n} second${n === 1 ? '' : 's'} ago` : `${Math.floor(n / 60)} min ${n % 60} s ago`; };
-      // what buying that side made in past windows with this signal (engine/whales.js recordOf): per share, after fees
-      const rec = (x) => `In ${F.num(x.rec.n)} past windows ${x.rec.two ? 'where two signals agreed' : 'with this signal'}, buying ${SIDE[x.side]} ${x.rec.cents < 0 ? 'lost' : 'made'} ${F.cents(Math.abs(x.rec.cents), { dp: 1 })} a share on average, after fees.`;
+      // what buying that side made in past windows like this one (engine/whales.js recordOf): per share, after fees
+      const made = (x) => `buying ${SIDE[x.side]} ${x.rec.cents < 0 ? 'lost' : 'made'} ${F.cents(Math.abs(x.rec.cents), { dp: 1 })} a share`;
+      const rec = (x) => `In ${F.num(x.rec.n)} past windows ${x.rec.two ? 'where two signals agreed' : 'with this signal'}, ${made(x)} on average, after fees.`;
       const recTip = (x) => `Buying ${SIDE[x.side]} won ${F.pct(x.rec.won)} of the time, at ${c0(x.rec.paid)} a share on average, bought within 90 seconds of the whale's bet and held to the end.`;
       const cost = (A) => (A.ask == null ? `${SIDE[A.side]} has no sellers right now.` : `${SIDE[A.side]} costs <b class="num">${c0(A.ask)}</b> now.`);
+      // near: the price here when BetterBet first saw the signal, the price its record was bought at (none if seen late)
+      const near = (A) => (A.askAt == null ? '' : ` near <b class="num">${c0(A.askAt)}</b>`);
       const side = (k) => `<span class="sd ${k}">${I(k, 14)}${k.toUpperCase()}</span>`;
       const today = W.today ? `<span class="lt-n num">${W.today.n ? `Today: ${W.today.n} signal${W.today.n === 1 ? '' : 's'}, ${W.today.won} won` : 'No signals today'}</span>` : '';
       const A = W.sig, B = W.other;
@@ -297,14 +300,11 @@
           + `<div class="wh-r ms">${W.wait ? "Waiting for polymarket.com's bets." : `Watching ${W.on} kind${W.on === 1 ? '' : 's'} of whale move on polymarket.com.`}</div><div class="wh-r ms">${W.last ? esc(W.last) : ''}</div></section>`;
       }
       if (B) {
-        const one = (x) => `<div class="wh-r">${side(x.side)}<span class="wh-t">${esc(x.short)}</span><span class="sp"></span><span class="ms num">${ago(x.at)}</span></div>`;
-        return `<section class="card wh mix"${tip('Whales disagree\nTwo signals in this window point opposite ways. In past windows like this, neither side clearly did better.')}><div class="wh-r"><span class="micro vb-lab">${I('caution', 13)}WHALES DISAGREE</span><span class="wh-t ms">Signals point both ways, so no side to buy</span></div>${one(A)}${one(B)}</section>`;
+        // each side's record is from past windows where a later signal pointed the other way (engine/whales.js vsFirst, vsLater)
+        const one = (x) => `<div class="wh-r">${side(x.side)}<span class="wh-t">${esc(x.short)}</span><span class="sp"></span><span class="ms num">${esc(made(x))}</span></div>`;
+        return `<section class="card wh mix"${tip('Whales disagree\nTwo signals in this window point opposite ways. Each figure is what buying that side made a share on average, after fees, in past windows where this happened.')}><div class="wh-r"><span class="micro vb-lab">${I('caution', 13)}WHALES DISAGREE</span><span class="wh-t ms">Signals point both ways. In ${F.num(A.rec.n)} past windows like this, on average after fees:</span></div>${one(A)}${one(B)}</section>`;
       }
-      // past results count buys within 90 s of the whale's bet (engine/whales.js FRESH_S) at 2¢ to 98¢ (buyable):
-      // outside either, the card stops saying "Buy" and says why
-      const late = age(A.at) > 90 ? 'Too late to buy, the signal is over 90 seconds old' : A.inRange === false ? `Too late to buy at ${c0(A.ask)}` : null;
-      const head = late ? `${side(A.side)}<span class="wh-t ms">${late}</span>` : `<span class="wh-go">Buy ${side(A.side)}</span><span class="wh-t ms">now and hold until the window ends</span>`;
-      return `<section class="card wh sig ${A.side}"${tip(`${A.kindTip}\n\n${recTip(A)}`)}><div class="wh-r"><span class="micro vb-lab">${I('bell', 13)}WHALES</span>${head}<span class="sp"></span><span class="ms num">${ago(A.at)}</span></div>`
+      return `<section class="card wh sig ${A.side}"${tip(`${A.kindTip}\n\n${recTip(A)}`)}><div class="wh-r"><span class="micro vb-lab">${I('bell', 13)}WHALES</span><span class="wh-go">Buy ${side(A.side)}</span><span class="wh-t ms">${near(A)} and hold until the window ends</span><span class="sp"></span><span class="ms num">${ago(A.at)}</span></div>`
         + `<div class="wh-r"><span class="wh-t">${A.also ? `${esc(A.short)}. <b>${esc(A.also)}</b>` : esc(A.what)} ${cost(A)}</span></div><div class="wh-r ms"><span class="wh-t">${esc(rec(A))}</span></div></section>`;
     }
 

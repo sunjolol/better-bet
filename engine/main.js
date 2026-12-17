@@ -399,11 +399,12 @@ let sweptSince = null;
 const judge = (w) => (wallets.has(w) && walletModel ? judgeOf(wallets.get(w), walletModel) : null);
 
 // ---------- Whale signals (engine/whales.js): the panel's whale card, its chime and its live record ----------
-// slug -> { m, kinds: { kind: { side, t, fresh, ask } }, two }: each kind's first signal in a BTC window on screen, with
-// the Polymarket US ask of its side when BetterBet first saw it, learned once the window's result is in. two: the first
-// later kind on the first signal's side, as research/whale_copy.mjs tested "two kinds agree", bought at its own signal.
+// slug -> { m, kinds: { kind: { side, t, fresh, ask } }, two, clash }: each kind's first signal in a BTC window on screen,
+// with the Polymarket US ask of its side when BetterBet first saw it, learned once the window's result is in. two: the
+// first later kind on the first signal's side, as research/whale_copy.mjs tested "two kinds agree", bought at its own
+// signal. clash: [the first kind, the first kind against it], as research/whale_later.mjs tested disagreements.
 const whaleSeen = new Map();
-let whaleLive = (model.whaleLive = { recs: {}, log: [] }); // recs[kind | 'two'][hz] = { n, sum, won, paid }; log: the card's first signals (2 days)
+let whaleLive = (model.whaleLive = { recs: {}, log: [] }); // recs[kind | 'two' | 'vsFirst' | 'vsLater'][hz] = { n, sum, won, paid }; log: the card's first signals (2 days)
 const whaleWho = (w) => { const r = wallets.get(w), j = judge(w); return r && j ? { S: r.S, P: r.P, r: j.r } : null; };
 const whaleRec = (k, hz) => recordOf(BASE[k][hz], whaleLive.recs[k]?.[hz]);
 const saveWhales = () => {
@@ -431,22 +432,25 @@ function whaleStep(ms, nowSec) {
     if (a2 && !x.two) x.two = a2.kind;
     const shown = buy.filter((s) => on.includes(s.kind)), A = shown[0];
     const also = A && shown.find((s) => s !== A && s.side === A.side), B = A && shown.find((s) => s.side !== A.side);
+    if (B && !x.clash) x.clash = [A.kind, B.kind]; // the first signal and the first one against it, learned as vsFirst, vsLater
     if (A && x.kinds[A.kind].fresh && !whaleLive.log.some((e) => e.slug === m.slug)) {
       whaleLive.log.push({ slug: m.slug, hz, t: A.t, side: A.side, kind: A.kind, upWon: null });
       saveWhales();
     }
-    const card = (s, s2) => {
+    // askAt: the price when BetterBet first saw the signal bought (s2 when a second kind agrees), null if seen too late.
+    // rec: its kind's record; when two agree, theirs; when two disagree (vs), each side's in windows like that
+    const card = (s, s2, vs) => {
       const d = describe(s, whaleWho), d2 = s2 && describe(s2, whaleWho);
-      const ask = askOf(s.side);
       return { side: s.side, at: (s2 ?? s).t, kind: KIND_NAME[s.kind], kindTip: d2 ? `${d.tip}\n\n${d2.tip}` : d.tip, what: d.what, short: d.short,
-        also: d2?.also ?? null, ask, inRange: ask == null || buyable(ask), rec: s2 ? { ...whaleRec('two', hz), two: true } : whaleRec(s.kind, hz) };
+        also: d2?.also ?? null, ask: askOf(s.side), askAt: x.kinds[(s2 ?? s).kind].ask,
+        rec: vs ? whaleRec(vs, hz) : s2 ? { ...whaleRec('two', hz), two: true } : whaleRec(s.kind, hz) };
     };
     const day = fmt.dayKey(model.now), today = whaleLive.log.filter((e) => e.hz === hz && fmt.dayKey(e.t * 1000) === day);
     const last = whaleLive.log.filter((e) => e.hz === hz && e.slug !== m.slug).at(-1);
     model.whale[m.slug] = {
       on: on.length, wait: !bets, today: { n: today.length, won: today.filter((e) => e.upWon != null && (e.side === 'up') === e.upWon).length },
       last: last ? `Last signal at ${fmt.clock(last.t * 1000)} said buy ${SIDE[last.side]}. ${last.upWon == null ? 'No result yet.' : `${last.upWon ? 'Up' : 'Down'} won.`}` : null,
-      sig: A ? card(A, B ? null : also) : null, other: B ? card(B) : null,
+      sig: A ? (B ? card(A, null, 'vsFirst') : card(A, also)) : null, other: B ? card(B, null, 'vsLater') : null,
     };
   }
   // learn: every copy BetterBet could show in time, at the ask it showed, plus the fee, held to the close
@@ -461,6 +465,9 @@ function whaleStep(ms, nowSec) {
     };
     for (const [k, s] of Object.entries(x.kinds)) add(k, s.side, s.ask);
     if (x.two) add('two', x.kinds[x.two].side, x.kinds[x.two].ask);
+    // a disagreement counts only when both sides could be bought, as tested
+    const vs = x.clash?.map((k) => x.kinds[k]);
+    if (vs?.every((s) => s.ask != null && buyable(s.ask))) { add('vsFirst', vs[0].side, vs[0].ask); add('vsLater', vs[1].side, vs[1].ask); }
     for (const e of whaleLive.log) if (e.slug === slug) e.upWon = upWon;
     whaleSeen.delete(slug);
     saveWhales();

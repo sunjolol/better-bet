@@ -20,8 +20,9 @@ export const KIND_HINT = {
   fade: 'A bettor with a better-than-average record puts $500 or more on the side priced under 50¢. You buy the other side.',
 };
 const FAV_USD = 2000, FADE_USD = 500, AGREE_USD = 200, AGREE_N = 5; // the tested rules' sizes and count
-// the research bought every copy within 90 s of the whale's bet (its ask at the first minute end 30 s or more after it);
-// later copies were never tested, so the card stops saying "now" and the chime stays quiet after that
+// the research bought every copy within 90 s of the whale's bet (its ask at the first minute end 30 s or more after it).
+// Buying 2 to 6 minutes later did about as well on 15m windows (research/whale_later.mjs), so the card keeps saying buy;
+// the chime, the day's log and the live record still count only signals seen within 90 s, at the price seen then
 export const FRESH_S = 90;
 // the research bought a copy only when its ask was over 1¢ and under 99¢ (research/whale_copy.mjs trade()), so the
 // records hold none outside that: a signal priced there is not shown, chimed or learned. At 99¢ a win pays under 1¢.
@@ -38,6 +39,10 @@ export const BASE = {
   agree: { '15m': [329, 0.006, 0.82, 0.80], '5m': [573, 0.029, 0.78, 0.74] },
   fade: { '15m': [117, 0.084, 0.77, 0.66], '5m': [163, 0.018, 0.66, 0.62] },
   two: { '15m': [78, 0.141, 0.85, 0.69], '5m': [68, 0.063, 0.66, 0.59] },
+  // a later signal pointing the other way: buying the first signal's side, and the later one's (research/whale_later.mjs
+  // part 2, results_whale_later.txt: windows where both could be bought)
+  vsFirst: { '15m': [70, -0.040, 0.53, 0.55], '5m': [57, 0.009, 0.51, 0.48] },
+  vsLater: { '15m': [70, 0.013, 0.47, 0.44], '5m': [57, -0.008, 0.49, 0.48] },
 };
 
 // A window's bets ({ t, up: 1 | -1, q, usd, wallet }, any order) -> the signals so far, oldest first:

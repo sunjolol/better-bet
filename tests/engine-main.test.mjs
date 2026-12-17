@@ -288,7 +288,8 @@ const signedStop = () => F.db.meta?.get('signedStop');
   assert.equal(ps.aids.project.width, JSON.parse(AID_RECORDS).cone['5m'].width, 'the cone at the shipped width until the learning step answers');
   // whales: no signal from the one $300 bet; four more wallets betting $300 on Up in the first half make five that agree
   assert.deepEqual([ps.whale.on, ps.whale.wait, ps.whale.sig, ps.whale.other], [4, false, null, null]);
-  F.intl[`c-btc-updown-5m-${start}`].push(...['0x1', '0x2', '0x3', '0x4'].map((w, i) => ({ side: 'BUY', outcome: 'Up', price: 0.6, size: 500, timestamp: start + 70 + i, proxy_wallet: w })));
+  const agreeing = ['0x1', '0x2', '0x3', '0x4'].map((w, i) => ({ side: 'BUY', outcome: 'Up', price: 0.6, size: 500, timestamp: start + 70 + i, proxy_wallet: w }));
+  F.intl[`c-btc-updown-5m-${start}`].push(...agreeing);
   // and a $500 Down bet 10 s before the window opened: polymarket.com takes bets early; the tip and the figure count it
   F.intl[`c-btc-updown-5m-${start}`].push({ side: 'BUY', outcome: 'Down', price: 0.5, size: 1000, timestamp: start - 10, proxy_wallet: '0xp' });
   F.tones.length = 0;
@@ -322,6 +323,17 @@ const signedStop = () => F.db.meta?.get('signedStop');
   await new Promise((ok) => F.onMessage({ t: 'eng.settings', settings: { record: true } }, { id: 'ext' }, ok));
   await step(e);
   assert.ok(tradeSlugs(pm).includes(slug) && tradeSlugs(pm).length > 1, 'the recorder still gets TRADE');
+  // a $2,400 bet on Down at 60¢ in the second half points the other way: both show, each with its side's record from
+  // windows like that (whales.js vsFirst, vsLater), and no chime. It sits after the TRADE checks, whose timing its 6 s would shift
+  F.intl[`c-btc-updown-5m-${start}`].push(...agreeing, { side: 'BUY', outcome: 'Down', price: 0.6, size: 4000, timestamp: start + 160, proxy_wallet: '0xf' });
+  F.tones.length = 0;
+  await step(e, 6);
+  await until(() => panel.last().whale.other, 'the whales disagree');
+  const wd = panel.last().whale;
+  const tenths = (c) => Math.round(c * 1000); // tenths of a cent
+  assert.deepEqual([wd.sig.side, wd.sig.rec.n, tenths(wd.sig.rec.cents), wd.other.side, wd.other.kind, tenths(wd.other.rec.cents)], ['up', 57, 9, 'down', 'Big bet on the favorite in the second half', -8]);
+  assert.equal(F.tones.length, 0);
+  F.intl[`c-btc-updown-5m-${start}`].splice(2);
   // folded: the feeds stay 60 s, then close
   await deck.say({ t: 'deck', open: false });
   const k = decks(deck).length;
