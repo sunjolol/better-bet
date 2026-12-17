@@ -299,8 +299,9 @@
         const one = (x) => `<div class="wh-r">${side(x.side)}<span class="wh-t">${esc(x.short)}</span><span class="sp"></span><span class="ms num">${F.cents(x.rec.cents, { sign: true, dp: 1 })} a share</span></div>`;
         return `<section class="card wh mix"${tip(`${TIP.whales}\n\nTwo kinds of whale move point opposite ways. In past windows like this, neither side clearly did better.\n\n${A.kindTip}\n\n${B.kindTip}`)}><div class="wh-r"><span class="micro vb-lab">${I('caution', 13)}WHALES DISAGREE</span><span class="wh-t ms">Two kinds of whale move point opposite ways</span><span class="sp"></span><span class="ms num">${ago(Math.max(A.at, B.at))}</span></div>${one(A)}${one(B)}</section>`;
       }
-      // the record is for copies bought within 90 s of the whale's bet (engine/whales.js FRESH_S): after that, no "now"
-      const how = age(A.at) <= 90 ? 'now and hold it until the window ends' : 'only tested within 90 seconds of the whale';
+      // the record is for copies bought within 90 s of the whale's bet (engine/whales.js FRESH_S) at 2¢ to 98¢ (buyable):
+      // outside either, no "now"
+      const how = age(A.at) > 90 ? 'only tested within 90 seconds of the whale' : A.inRange === false ? 'only tested at 2¢ to 98¢' : 'now and hold it until the window ends';
       return `<section class="card wh sig ${A.side}"${tip(`${TIP.whales}\n\n${A.what}${A.also ? ` ${A.also}` : ''} ${cost(A).replace(/<[^>]+>/g, '')}\n\n${A.kindTip}\n\n${recTip(A.rec)}`)}><div class="wh-r"><span class="micro vb-lab">${I('bell', 13)}WHALES</span><span class="wh-go">Buy ${side(A.side)}</span><span class="wh-t ms">${how}</span><span class="sp"></span><span class="ms num">${ago(A.at)}</span></div>`
         + `<div class="wh-r"><span class="wh-t">${A.also ? `${esc(A.short)}. <b>${esc(A.also)}</b>` : esc(A.what)} ${cost(A)}</span></div><div class="wh-r ms"><span class="wh-t">${A.rec.two ? 'Two kinds agreed' : esc(A.kind)}: ${rec(A.rec)}.</span></div></section>`;
     }

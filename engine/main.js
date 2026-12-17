@@ -20,7 +20,7 @@ import { marketFor, watchOf, isView, hasAids, buildPanelState, buildDashState, s
 import { gridOf, minutePoints, sigUsd, wavesAt, projectAt, pastLibrary, pastCount, finishScore, halfTimeOf, gradeHalf, FLOW_MIN, LINES, BIG_USD } from './aids.js';
 import { needleOf, worthOf, linePushes, lineLearned, recordAt, featuresOf, betInputs, ratingModel, judgeOf, addRecords, hourSigma, zKey } from './history.js';
 import { createIntl, intlSlug } from './intl.js';
-import { KINDS, KIND_NAME, BASE, FRESH_S, signalsOf, recordOf, copyResult, describe } from './whales.js';
+import { KINDS, KIND_NAME, BASE, FRESH_S, buyable, buyableOf, signalsOf, recordOf, copyResult, describe } from './whales.js';
 import { fee } from '../lib/math.js';
 import { createSpotFeeds } from './spot.js';
 import { createBigTrades, LEAD, ROW, BAND_ROWS } from './book.js';
@@ -422,13 +422,14 @@ function whaleStep(ms, nowSec) {
     const x = whaleSeen.get(m.slug) ?? whaleSeen.set(m.slug, { m, kinds: {}, two: null }).get(m.slug);
     const all = bets ? signalsOf(bets, m, whaleWho) : [];
     for (const s of all) {
-      if (x.kinds[s.kind]) continue;
-      const fresh = nowSec - s.t <= FRESH_S;
-      x.kinds[s.kind] = { side: s.side, t: s.t, fresh, ask: fresh ? askOf(s.side) : null };
+      const k = (x.kinds[s.kind] ??= { side: s.side, t: s.t, fresh: nowSec - s.t <= FRESH_S, ask: null });
+      if (k.ask == null && nowSec - s.t <= FRESH_S) k.ask = askOf(s.side); // the first price seen while it could be copied
     }
-    const a2 = all.find((s) => s !== all[0] && s.side === all[0].side);
-    if (a2 && !x.two) x.two = { side: a2.side, ask: x.kinds[a2.kind].ask };
-    const shown = all.filter((s) => on.includes(s.kind)), A = shown[0];
+    // judged at the first price seen while it could be copied; one seen too late to copy, at today's price
+    const buy = buyableOf(all, (s) => x.kinds[s.kind].ask ?? askOf(s.side));
+    const a2 = buy.find((s) => s !== buy[0] && s.side === buy[0].side);
+    if (a2 && !x.two) x.two = a2.kind;
+    const shown = buy.filter((s) => on.includes(s.kind)), A = shown[0];
     const also = A && shown.find((s) => s !== A && s.side === A.side), B = A && shown.find((s) => s.side !== A.side);
     if (A && x.kinds[A.kind].fresh && !whaleLive.log.some((e) => e.slug === m.slug)) {
       whaleLive.log.push({ slug: m.slug, hz, t: A.t, side: A.side, kind: A.kind, upWon: null });
@@ -436,8 +437,9 @@ function whaleStep(ms, nowSec) {
     }
     const card = (s, s2) => {
       const d = describe(s, whaleWho), d2 = s2 && describe(s2, whaleWho);
+      const ask = askOf(s.side);
       return { side: s.side, at: (s2 ?? s).t, kind: KIND_NAME[s.kind], kindTip: d2 ? `${d.tip}\n\n${d2.tip}` : d.tip, what: d.what, short: d.short,
-        also: d2?.also ?? null, ask: askOf(s.side), rec: s2 ? { ...whaleRec('two', hz), two: true } : whaleRec(s.kind, hz) };
+        also: d2?.also ?? null, ask, inRange: ask == null || buyable(ask), rec: s2 ? { ...whaleRec('two', hz), two: true } : whaleRec(s.kind, hz) };
     };
     const day = fmt.dayKey(model.now), today = whaleLive.log.filter((e) => e.hz === hz && fmt.dayKey(e.t * 1000) === day);
     const last = whaleLive.log.filter((e) => e.hz === hz && e.slug !== m.slug).at(-1);
@@ -453,12 +455,12 @@ function whaleStep(ms, nowSec) {
     if (res == null) { if (nowSec > x.m.end + 3600) whaleSeen.delete(slug); continue; }
     const upWon = !!res;
     const add = (k, side, ask) => {
-      if (ask == null) return;
+      if (ask == null || !buyable(ask)) return;
       const won = (side === 'up') === upWon, r = ((whaleLive.recs[k] ??= {})[x.m.horizon] ??= { n: 0, sum: 0, won: 0, paid: 0 });
       r.n++; r.sum += copyResult(ask, won, model.theta.value); r.won += won ? 1 : 0; r.paid += ask;
     };
     for (const [k, s] of Object.entries(x.kinds)) add(k, s.side, s.ask);
-    if (x.two) add('two', x.two.side, x.two.ask);
+    if (x.two) add('two', x.kinds[x.two].side, x.kinds[x.two].ask);
     for (const e of whaleLive.log) if (e.slug === slug) e.upWon = upWon;
     whaleSeen.delete(slug);
     saveWhales();

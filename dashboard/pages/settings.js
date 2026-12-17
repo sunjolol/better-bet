@@ -627,7 +627,7 @@ function drawWhales() {
   };
   const cell = (t) => h('div', { class: 'set-side', style: 'border-top:0;min-height:24px;justify-content:flex-end' }, t);
   redraw(P.whales,
-    h('p', { class: 'set-p' }, 'When a kind you switch on fires, the panel shows what to buy and why, with a chime. Records are what copying made: the Polymarket US price within 90 seconds of the whale, plus the fee, held until the window ended. They update with every window the panel shows.'),
+    h('p', { class: 'set-p' }, 'When a kind you switch on fires, the panel shows what to buy and why, with a chime. Records are what copying made: the Polymarket US price within 90 seconds of the whale, plus the fee, held until the window ended. Copies were only bought at 2¢ to 98¢, so a move priced outside that is skipped. They update with every window the panel shows.'),
     h('div', { class: 'set-alerts', style: 'grid-template-columns:minmax(0,1fr) 130px 130px auto;align-items:stretch;margin-top:var(--sp-4)' },
       h('div', { style: 'border-top:0;min-height:24px' }), cell('15m windows'), cell('5m windows'), h('div', { style: 'border-top:0;min-height:24px' }),
       ...KINDS.flatMap((k) => [nm(KIND_NAME[k], KIND_HINT[k]), rec(k, '15m'), rec(k, '5m'),

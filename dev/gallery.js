@@ -23,6 +23,7 @@ const fx = { ...(await (await fetch('fixtures.json')).json()), ...(await (await 
   fx.whaleAgree = { ...fx.value, whale: { ...W, sig: { ...top, also: '5 wallets bet on Up too.', rec: { n: 78, cents: 0.141, won: 0.85, paid: 0.69, two: true } } } };
   fx.whaleMix = { ...fx.value, whale: { ...W, sig: top, other: crowd } };
   fx.whaleLate = { ...fx.value, whale: { ...W, sig: fade } }; // seen after 90 s, nothing to buy on Down
+  fx.whalePricey = { ...fx.value, whale: { ...W, sig: { ...top, ask: 0.99, inRange: false } } }; // Up climbed to 99¢ since
   fx.whaleWait = { ...fx.value, whale: { ...W, wait: true, sig: null, last: null } };
 }
 const q = new URLSearchParams(location.search);

@@ -23,6 +23,12 @@ const FAV_USD = 2000, FADE_USD = 500, AGREE_USD = 200, AGREE_N = 5; // the teste
 // the research bought every copy within 90 s of the whale's bet (its ask at the first minute end 30 s or more after it);
 // later copies were never tested, so the card stops saying "now" and the chime stays quiet after that
 export const FRESH_S = 90;
+// the research bought a copy only when its ask was over 1¢ and under 99¢ (research/whale_copy.mjs trade()), so the
+// records hold none outside that: a signal priced there is not shown, chimed or learned. At 99¢ a win pays under 1¢.
+export const buyable = (ask) => ask > 0.01 && ask < 0.99;
+// signalsOf's signals less those priced outside that, so the next one can lead. priceOf(signal) -> its ask, or null
+// when none is known (no sellers): kept, and the card says so
+export const buyableOf = (sigs, priceOf) => sigs.filter((s) => { const p = priceOf(s); return p == null || buyable(p); });
 
 // The tested records, per window length: [trades, dollars a share after fees, share of them won, average price paid].
 // two: a second kind agreeing with the first (its own trade at the second signal). research/results_whale_copy.txt.

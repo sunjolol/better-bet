@@ -1,7 +1,7 @@
 // engine/whales.js: the four whale moves, as research/whale_copy.mjs tested them
 import './tz-et.mjs';
 import assert from 'node:assert/strict';
-import { signalsOf, recordOf, copyResult, describe, BASE, KINDS } from '../engine/whales.js';
+import { signalsOf, recordOf, copyResult, describe, buyable, buyableOf, BASE, KINDS } from '../engine/whales.js';
 
 const m = { start: 1000, end: 1900 }; // a 15m window: the second half starts at 1450
 const top = { S: 12400, P: 3844, r: 0.4 }, plus = { S: 800, P: -50, r: 0.1 }, minus = { S: 9000, P: -900, r: -0.2 };
@@ -30,6 +30,13 @@ const mixed = [bet(1500, 1, 0.6, 340, 'top:a'), bet(1600, 1, 0.8, 3000, 'x'), be
 assert.deepEqual(kinds([...mixed].reverse()), kinds(mixed));
 assert.deepEqual(kinds(mixed).map((k) => k[0]), ['fade', 'agree', 'top', 'favorite'], 'oldest first');
 assert.deepEqual(KINDS, ['top', 'favorite', 'agree', 'fade']);
+
+// the price range the research bought copies in: over 1¢ and under 99¢
+assert.deepEqual([0.01, 0.02, 0.5, 0.98, 0.99, 1, null].map(buyable), [false, true, true, true, false, false, false]);
+// five wallets agree on Down at 99¢: dropped, so the later top bettor leads; no price known: kept
+const asks = { agree: 0.99, top: 0.6, fade: null, favorite: 0.8 }, lead = buyableOf(signalsOf(mixed, m, who), (s) => asks[s.kind]);
+assert.deepEqual(lead.map((s) => s.kind), ['fade', 'top', 'favorite']);
+assert.deepEqual(buyableOf(signalsOf(mixed, m, who), (s) => (s.kind === 'fade' ? null : 0.995)).map((s) => s.kind), ['fade']);
 
 // the card's words
 const d = describe(signalsOf([bet(1500, 1, 0.61, 340, 'top:a')], m, who)[0], who);
