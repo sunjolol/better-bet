@@ -1,8 +1,8 @@
 // Polymarket's international site (polymarket.com): the same BTC 5m and 15m windows as Polymarket US (same start times,
 // slug btc-updown-{5m|15m}-{start}), whose trades are public and name the wallet behind each. Public endpoints, no
 // account, nothing sent but the window and the size: gamma-api (window -> condition id and result, up to 20 windows a
-// request) and data-api /v2/trades (taker trades of $50 or more: the wallet records count
-// them all, for more evidence on each wallet; only bets of $200 or more move the needle, research/big_bets.mjs).
+// request) and data-api /v2/trades (taker fills of FILL_USD or more, joined into orders, kept from $50: the wallet
+// records count them all, for more evidence on each wallet; only bets of $200 or more move the needle, research/big_bets.mjs).
 // - The windows on screen are polled every 5 s (the BTC index's slowest poll; the needle has no use for fresher), for
 //   the Whales line.
 // - Every BTC window that closes, watched or not (from a day back at start-up, as the window history), is read once
@@ -13,6 +13,9 @@ import { joinBets } from './history.js';
 import { FEED_USD } from './aids.js';
 
 export const MIN_USD = FEED_USD;
+// The size floor is per fill, not per order: an order that fills in pieces under $50 never came back at $50 (about 1
+// bet of $200+ a window, 2026-12-17). At $10 every bet of $200+ that no floor finds came back, still in one request.
+const FILL_USD = 10;
 const TRADES = 'https://data-api.polymarket.com/v2/trades', GAMMA = 'https://gamma-api.polymarket.com/events';
 const LIVE_MS = 5e3, SWEEP_MS = 10e3, PAUSE_MS = 60e3, SETTLE_S = 120; // a result takes a minute or two to post
 const HZ = { '5m': 300, '15m': 900 };
@@ -41,15 +44,15 @@ export function createIntl({ fetchFn = (u) => fetch(u), nowMs = () => Date.now()
       ids.set(s, m ? { c: m.conditionId, up: px?.[0] === '1' ? 1 : px?.[1] === '1' ? 0 : null } : null);
     }
   }
-  async function bets(c) { // every taker buy of $50 or more so far, pieces of one order joined
+  async function bets(c) { // every taker buy of $50 or more so far, pieces of one order joined (each piece $10 or more)
     const out = [];
     let cur = null;
     do {
-      const d = await json(`${TRADES}?condition=${c}&filter_type=CASH&filter_amount=${MIN_USD}&limit=1000${cur ? `&cursor=${cur}` : ''}`);
+      const d = await json(`${TRADES}?condition=${c}&filter_type=CASH&filter_amount=${FILL_USD}&limit=1000${cur ? `&cursor=${cur}` : ''}`);
       for (const t of d.data ?? []) { const b = betOf(t); if (b) out.push(b); }
       cur = d.pagination?.has_more ? d.pagination.next_cursor : null;
     } while (cur);
-    return joinBets(out);
+    return joinBets(out).filter((b) => b.usd >= MIN_USD);
   }
   // the next closed window to read for the wallet records, or null: windows end every 5 minutes, and a 15m one ends
   // with every third

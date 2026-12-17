@@ -12,7 +12,10 @@ const fetchFn = async (u) => {
   if (u.includes('gamma-api')) {
     return { ok: true, json: async () => new URL(u).searchParams.getAll('slug').map((s) => ({ slug: s, markets: [{ conditionId: `c-${s}`, outcomePrices: settled.has(s) ? '["0","1"]' : '["0.4","0.6"]' }] })) };
   }
-  return { ok: true, json: async () => ({ data: [{ side: 'BUY', outcome: 'Down', price: 0.2, size: 1000, timestamp: 5, proxy_wallet: '0xa' }, { side: 'SELL', outcome: 'Up', price: 0.8, size: 900, timestamp: 6, proxy_wallet: '0xb' }], pagination: { has_more: false, next_cursor: 'x' } }) };
+  // a $200 bet; a sale; an order in two $30 pieces (one $60 bet); a lone $30 buy, under the $50 floor once joined
+  const piece = (w) => ({ side: 'BUY', outcome: 'Up', price: 0.5, size: 60, timestamp: 7, proxy_wallet: w });
+  return { ok: true, json: async () => ({ data: [{ side: 'BUY', outcome: 'Down', price: 0.2, size: 1000, timestamp: 5, proxy_wallet: '0xa' }, { side: 'SELL', outcome: 'Up', price: 0.8, size: 900, timestamp: 6, proxy_wallet: '0xb' },
+    piece('0xc'), piece('0xc'), piece('0xd')], pagination: { has_more: false, next_cursor: 'x' } }) };
 };
 
 // the windows on screen: looked up, then read every 5 s; a 429 pauses for its Retry-After
@@ -23,7 +26,8 @@ const fetchFn = async (u) => {
   I.tick([slug]); await flush();
   assert.equal(I.bets(slug), null); // looked up, not read yet
   I.tick([slug]); await flush();
-  assert.deepEqual(I.bets(slug), [{ t: 5, up: -1, q: 0.2, usd: 200, wallet: '0xa' }]); // the sale is not a bet
+  assert.deepEqual(I.bets(slug), [{ t: 5, up: -1, q: 0.2, usd: 200, wallet: '0xa' }, { t: 7, up: 1, q: 0.5, usd: 60, wallet: '0xc' }]); // the sale is not a bet
+  assert.match(calls.at(-1), /filter_type=CASH&filter_amount=10&/, 'pieces of $10 or more, so an order filled in small pieces still adds up');
   now += 1000; I.tick([slug]); await flush();
   assert.equal(calls.length, 2, 'under 5 s since the last read: no request');
   now += 4000; refuse = true; I.tick([slug]); await flush();
@@ -48,7 +52,7 @@ const fetchFn = async (u) => {
   assert.equal(calls.length, 1, 'at most one sweep request every 10 s');
   settled.add(s); now += 5e3; I.tick([]); await flush(); // asks again: settled Down
   now += 10e3; I.tick([]); await flush();
-  assert.deepEqual([got, ends, I.swept()], [[[s, 1, 0]], [1795000200], 1795000200]);
+  assert.deepEqual([got, ends, I.swept()], [[[s, 2, 0]], [1795000200], 1795000200]); // the $200 bet and the $60 order
   now += 10e3; I.tick([]); await flush();
   assert.equal(calls.length, 3, 'the next window has not closed long enough ago');
 }
