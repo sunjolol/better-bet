@@ -384,14 +384,14 @@ const intl = createIntl({
 });
 let sweptSince = null;
 const rating = (w) => ratingOf(wallets.get(w), walletModel);
-// the Big bets inputs for window m at second sec: { intl, us, T, span }, a feed null when it is not connected (Polymarket
-// US: also when its trade feed opened after the time counted began, so part of it would be missing)
+// the Big bets inputs for window m at second sec: { intl, us, T, span, usSpan }, a feed null when it is not connected.
+// Polymarket US's trade feed runs only while a deck is open, so it counts from then when that is later (usSpan says so).
 function bigOf(m, sec) {
   const { T, look } = bigCfg[m.horizon], from = look === 'left' ? Math.max(m.start, sec - Math.max(FLOW_MIN, m.end - sec)) : m.start;
   const mins = Math.round((sec - from) / 60), span = from > m.start ? `in the last ${mins} minute${mins === 1 ? '' : 's'}` : 'so far in this window';
   const keep = (bs) => bs && bs.filter((b) => b.t >= from && b.t < sec);
-  const ib = keep(intl.bets(intlSlug(m.horizon, m.start))), ub = tradeSince[m.slug] <= from ? keep(bigTrades.bets(m.slug)) : null;
-  return { intl: ib && betInputs(ib, T, rating), us: ub && betInputs(ub, T), T, span };
+  const ib = keep(intl.bets(intlSlug(m.horizon, m.start))), ub = tradeSince[m.slug] != null ? keep(bigTrades.bets(m.slug)) : null;
+  return { intl: ib && betInputs(ib, T, rating), us: ub && betInputs(ub, T), T, span, usSpan: tradeSince[m.slug] > from ? 'since the deck opened' : span };
 }
 // the history row's line fields (5 on, history.js) from finishScore's lines, the past charts and the big bets
 const tailOf = (v1, past, v3, big) => [k1000(v1), past, null, k1000(v3), ...(big?.intl?.cols ?? [null, null, null]).map(k1000), ...(big?.us?.cols.slice(0, 2) ?? [null, null]).map(k1000)];

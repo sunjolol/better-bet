@@ -262,9 +262,9 @@ export function pastCount(p, ptb, lockedAvg = null) {
 export const FLOW_MIN = 60;
 
 // The four lines under the Reading: each one's reading toward Up in [−1, 1] (v, for its arrow until the needle's fit
-// gives one) and its row [label, arrow, text, figure]. sig: σ$; bets: { intl, us, T, span } (history.js betInputs of
-// the main site's and Polymarket US's bets of T dollars or more; null when that feed is not connected; span: the time
-// they cover, as words), or null; flow: book.js flowOf (BTC bought from the asks and sold into the bids on Coinbase and
+// gives one) and its row [label, arrow, text, figure]. sig: σ$; bets: { intl, us, T, span, usSpan } (history.js
+// betInputs of polymarket.com's and Polymarket US's bets of T dollars or more; null when that feed is not connected;
+// span, usSpan: the time each covers, as words), or null; flow: book.js flowOf (BTC bought from the asks and sold into the bids on Coinbase and
 // Kraken, as far back as the window has left), null when those feeds are down; past: pastCount() of the Project lines.
 // null without BTC, a price to beat or σ$.
 export function finishScore({ btc, ptb, sig, tau, lockedAvg = null, bets = null, flow = null, past = null }) {
@@ -280,12 +280,11 @@ export function finishScore({ btc, ptb, sig, tau, lockedAvg = null, bets = null,
   const v = [v1, v2, v3, v4], arrow = (x) => (x > 0.1 ? 'up' : x < -0.1 ? 'down' : 'flat');
   const leads = (b) => (!b.net ? 'Up and Down are even' : `${b.net > 0 ? 'Up' : 'Down'} leads by ${usd(b.net)}`);
   const betText = () => {
-    const { intl, us, T, span: when = 'so far' } = bets;
-    if (!src.reduce((n, b) => n + b.n, 0)) return `No bets of ${usd(T)} or more ${when}.`;
-    const one = (b, where, size) => `${where}, ${leads(b)} in ${b.n} bet${b.n === 1 ? '' : 's'}${size}${b.nd ? `, ${b.nd} on the underdog` : ''}.`;
-    return [intl && one(intl, `On the main site ${when}`, ` of ${usd(T)} or more`)
-      + (intl.rated && intl.skill ? ` Weighed by each wallet's record, it leans ${intl.skill > 0 ? 'Up' : 'Down'}.` : ''),
-    us && one(us, 'On Polymarket US', '')].filter(Boolean).join(' ');
+    const { intl, us, T, span = 'so far', usSpan = span } = bets;
+    const one = (b, site, when) => (!b.n ? `No bets of ${usd(T)} or more on ${site} ${when}.`
+      : `On ${site} ${when}, ${leads(b)} in ${b.n} bet${b.n === 1 ? '' : 's'} of ${usd(T)} or more${b.nd ? `, ${b.nd} on the underdog` : ''}.`);
+    return [intl && one(intl, 'polymarket.com', span) + (intl.rated && intl.skill ? ` Weighed by each wallet's record, it leans ${intl.skill > 0 ? 'Up' : 'Down'}.` : ''),
+      us && one(us, 'Polymarket US', usSpan)].filter(Boolean).join(' ');
   };
   const texts = [
     `${Math.round(Math.abs(gap)) ? `BTC is ${usd(gap)} ${side(gap)}` : 'BTC is at'} the price to beat. A typical move in the time left is about ${usd(sig * Math.sqrt(effSeconds(tau)))}.`,

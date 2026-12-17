@@ -159,17 +159,18 @@ const v = [v1, -1, 0.4 / 2.2, -0.5];
 fs.v.forEach((x, i) => near(x, v[i], 1e-9));
 assert.deepEqual(fs.rows, [
   ['Gap vs typical move', 'down', `BTC is $57 below the price to beat. A typical move in the time left is about $${Math.round(3.67 * Math.sqrt(effSeconds(500)))}.`, null],
-  ['Big bets', 'down', "On the main site so far in this window, Down leads by $1,240 in 6 bets of $200 or more, 2 on the underdog. Weighed by each wallet's record, it leans Down.", 'Down $1,240'],
+  ['Big bets', 'down', "On polymarket.com so far in this window, Down leads by $1,240 in 6 bets of $200 or more, 2 on the underdog. Weighed by each wallet's record, it leans Down.", 'Down $1,240'],
   ['Buyers vs sellers', 'up', '59% of the $2.2M of BTC traded in the last 2 minutes was bought at the asking price, so buyers are pushing.', null],
   ['Past charts', 'down', '6 of 8 similar past charts finished Down.', null],
 ]);
 const up = finishScore({ ...fin, btc: 45240, bets: null, flow: null, past: { up: 7, n: 8 } });
 assert.deepEqual([up.rows[1], up.rows[2][1], up.rows[2][2], up.rows[3][1]],
   [['Big bets', 'flat', 'The big bets feed is not connected.', null], 'flat', 'The trade feed is not connected.', 'up']);
-assert.deepEqual(finishScore({ ...fin, bets: { T: 500, intl: bet(0, 0), us: null } }).rows[1].slice(2), ['No bets of $500 or more so far.', null]);
-// both sites; one bet; nobody rated; the net is the two sites together
-assert.deepEqual(finishScore({ ...fin, bets: { T: 200, span: 'in the last 3 minutes', intl: bet(250, 1), us: bet(-400, 2, 1) } }).rows[1].slice(1),
-  ['down', 'On the main site in the last 3 minutes, Up leads by $250 in 1 bet of $200 or more. On Polymarket US, Down leads by $400 in 2 bets, 1 on the underdog.', 'Down $150']);
+assert.deepEqual(finishScore({ ...fin, bets: { T: 500, intl: bet(0, 0), us: null } }).rows[1].slice(2), ['No bets of $500 or more on polymarket.com so far.', null]);
+// both sites, Polymarket US since its deck opened; one bet; nobody rated; the net is the two sites together
+assert.deepEqual(finishScore({ ...fin, bets: { T: 200, span: 'in the last 3 minutes', usSpan: 'since the deck opened', intl: bet(250, 1), us: bet(-400, 2, 1) } }).rows[1].slice(1),
+  ['down', 'On polymarket.com in the last 3 minutes, Up leads by $250 in 1 bet of $200 or more. On Polymarket US since the deck opened, Down leads by $400 in 2 bets of $200 or more, 1 on the underdog.', 'Down $150']);
+assert.equal(finishScore({ ...fin, bets: { T: 200, span: 'so far in this window', intl: null, us: bet(0, 0) } }).rows[1][2], 'No bets of $200 or more on Polymarket US so far in this window.');
 assert.deepEqual(finishScore({ ...fin, past: { up: 4, n: 8 } }).rows[3], ['Past charts', 'flat', 'Similar past charts split 4 and 4.', null]);
 assert.deepEqual(finishScore({ ...fin, past: { up: 5, n: 8 } }).rows[3], ['Past charts', 'up', '5 of 8 similar past charts finished Up.', null]);
 assert.deepEqual(finishScore({ ...fin, past: null }).rows[3], ['Past charts', 'flat', 'No past charts yet.', null]);
