@@ -2,7 +2,7 @@
 // slicesBy) and the dashboard's filterBets days/only (dashboard/data.js).
 import './tz-et.mjs'; // before anything loads ui/format.js
 import assert from 'node:assert/strict';
-import { sliceOf, betStats, slicesBy, sliceKey, localHour, PRICE_BUCKETS } from '../engine/stats.js';
+import { sliceOf, betStats, slicesBy, sliceKey, localHour, PRICE_BUCKETS, balanceAfter } from '../engine/stats.js';
 globalThis.location = { search: '' }; // data.js reads ?dev at load
 const { filterBets, sinceDays } = await import('../dashboard/data.js');
 
@@ -115,5 +115,17 @@ assert.equal(sinceDays(et(15, 12), 7), et(9, 6));
 assert.equal(sinceDays(Date.UTC(2026, 10, 5, 17), 7), Date.UTC(2026, 9, 30, 10)); // Nov 5 noon EST → Oct 30 6 AM EDT (DST ended Nov 1)
 assert.equal(sinceDays(Date.UTC(2027, 2, 18, 16), 7), Date.UTC(2027, 2, 12, 11)); // Mar 18 noon EDT → Mar 12 6 AM EST (DST began Mar 14)
 assert.equal(sinceDays(Date.UTC(2026, 10, 5, 17), 30), Date.UTC(2026, 9, 7, 10)); // Oct 7 6 AM EDT
+
+{ // balanceAfter: $100 start, +$2 then −$1, then an open bet of 10 at 50¢ with a 20¢ fee → live balance $95.80
+  const a = bet(et(10, 10), 2), b = bet(et(10, 11), -1), o = bet(et(10, 12), null, { fills: [{ action: 'buy', qty: 10, price: 0.5, fee: 0.2 }] });
+  const at = balanceAfter([o, b, a]);
+  near(at(a.slug, 95.8), 102); near(at(b.slug, 95.8), 101);
+  assert.equal(at(a.slug, null), null); assert.equal(at(o.slug, 95.8), null); // no live balance; an open bet has no point
+}
+{ // a $50 deposit between the two bets: live $145.80; only the bet before it sees the deposit taken out
+  const a = bet(et(10, 10), 2), b = bet(et(10, 11), -1), o = bet(et(10, 12), null, { fills: [{ action: 'buy', qty: 10, price: 0.5, fee: 0.2 }] });
+  const at = balanceAfter([o, b, a], [{ ts: et(10, 10, 30), amount: 50 }]);
+  near(at(a.slug, 145.8), 102); near(at(b.slug, 145.8), 151);
+}
 
 console.log('stats ok');

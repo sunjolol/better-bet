@@ -6,7 +6,7 @@ import { signedFetch } from './keystore.js';
 
 const PATH = '/v1/portfolio/activities';
 
-// getSigner() -> sign | null; isStored(fill | resolution) -> Promise<boolean>; now() = the engine clock (ms)
+// getSigner() -> sign | null; isStored(fill | resolution | cash row) -> Promise<boolean>; now() = the engine clock (ms)
 export function createFillsPoller({ getSigner, isStored, onData, onStatus, onHttp, now = Date.now }) {
   let stopped = false, pending = 0, lastAt = -Infinity, okAt = 0, fails = 0, chain = Promise.resolve();
 
@@ -15,7 +15,7 @@ export function createFillsPoller({ getSigner, isStored, onData, onStatus, onHtt
     const sign = getSigner();
     if (!sign || stopped) return false;
     lastAt = now();
-    const fills = [], resolutions = [];
+    const fills = [], resolutions = [], cash = [];
     let cursor = '', ok = true;
     for (let p = 0; p < maxPages; p++) {
       const r = await signedFetch(sign, `${PATH}?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
@@ -25,15 +25,14 @@ export function createFillsPoller({ getSigner, isStored, onData, onStatus, onHtt
         break;
       }
       const page = normalizeActivities(r.json.activities);
-      const known = await Promise.all([...page.fills, ...page.resolutions].map(isKnown));
-      page.fills.forEach((f, i) => known[i] || fills.push(f));
-      page.resolutions.forEach((x, i) => known[page.fills.length + i] || resolutions.push(x));
+      const items = [...page.fills, ...page.resolutions, ...page.cash], known = await Promise.all(items.map(isKnown));
+      items.forEach((x, i) => known[i] || (i < page.fills.length ? fills : i < page.fills.length + page.resolutions.length ? resolutions : cash).push(x));
       if (r.json.eof || !r.json.nextCursor || done(known.filter(Boolean).length, known.length)) break;
       cursor = r.json.nextCursor;
     }
     if (ok) { okAt = now(); fails = 0; } else fails++;
     onStatus({ okAt, fails });
-    if (fills.length || resolutions.length) await onData({ fills, resolutions });
+    if (fills.length || resolutions.length || cash.length) await onData({ fills, resolutions, cash });
     return ok;
   }
 

@@ -52,7 +52,17 @@ assert.equal(setupOf(b).key, 'cheap-early');
 // no settlement and not flat: open, unless a result is supplied
 assert.equal(buildBets([fx('ORDER_INTENT_BUY_LONG', 0.25, 10, 0.13)], [])[0].status, 'open');
 // markets that are not crypto Up/Down windows are left out
-assert.deepEqual(normalizeActivities([{ trade: { marketSlug: 'tec-lol-wrlds26-w-gen' } }, { positionResolution: { marketSlug: 'tec-lol-wrlds26-w-gen' } }]), { fills: [], resolutions: [] });
+assert.deepEqual(normalizeActivities([{ trade: { marketSlug: 'tec-lol-wrlds26-w-gen' } }, { positionResolution: { marketSlug: 'tec-lol-wrlds26-w-gen' } }]), { fills: [], resolutions: [], cash: [] });
+// balance changes: counted from createTime, a card deposit at its net amount, a withdrawal taken out whichever sign it comes with, a rejected one left out
+{
+  const chg = (type, value, o = {}) => ({ type, accountBalanceChange: { transactionId: type + value, status: 'ACCOUNT_BALANCE_CHANGE_STATUS_COMPLETED', amount: { value },
+    createTime: '2026-12-12T19:51:25Z', updateTime: '2026-12-14T10:00:00Z', ...o } });
+  assert.deepEqual(normalizeActivities([
+    chg('ACTIVITY_TYPE_ACCOUNT_DEPOSIT', '100', { status: 'ACCOUNT_BALANCE_CHANGE_STATUS_PENDING', metadata: { fee_amount: '2.00', net_amount: '98.00' } }),
+    chg('ACTIVITY_TYPE_ACCOUNT_WITHDRAWAL', '30'), chg('ACTIVITY_TYPE_ACCOUNT_WITHDRAWAL', '-5'),
+    chg('ACTIVITY_TYPE_ACCOUNT_DEPOSIT', '40', { status: 'ACCOUNT_BALANCE_CHANGE_STATUS_REJECTED' }),
+  ]).cash.map((c) => [c.ts, c.amount]), [[Date.parse('2026-12-12T19:51:25Z'), 98], [Date.parse('2026-12-12T19:51:25Z'), -30], [Date.parse('2026-12-12T19:51:25Z'), -5]]);
+}
 near(buildBets([fx('ORDER_INTENT_BUY_LONG', 0.25, 10, 0.13)], [], () => 1)[0].gross, 7.5);
 // both sides unmasked (real trade EBDK8F7096XZ, 2026-12-15): isAggressor false = your side is the resting sell, not the taker's buy
 {
@@ -70,7 +80,9 @@ near(buildBets([fx('ORDER_INTENT_BUY_LONG', 0.25, 10, 0.13)], [], () => 1)[0].gr
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const fixture = path.join(ROOT, 'data', 'activities-fixture.json');
 if (fs.existsSync(fixture)) {
-  const { fills, resolutions } = normalizeActivities(JSON.parse(fs.readFileSync(fixture, 'utf8')));
+  const { fills, resolutions, cash } = normalizeActivities(JSON.parse(fs.readFileSync(fixture, 'utf8')));
+  // 3 deposits and 2 bonuses through 2026-12-12; the $100 card deposit lands as $98
+  assert.deepEqual(cash.map((c) => c.amount).sort((a, b) => a - b), [10, 20, 25, 50, 98]);
   const bets = buildBets(fills, resolutions), ck = checkAgainstPolymarket(bets);
   assert.ok(ck.n >= 100 && ck.bad.length === 0, `P&L mismatch on ${ck.bad.length}/${ck.n}`);
   const done = bets.filter((x) => x.pnl != null);

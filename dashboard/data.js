@@ -23,11 +23,11 @@ function closedByOf(b, now) {
   return isUnresolved(b, now) ? 'unresolved' : 'open';
 }
 
-// -> {fills, resolutions, results, events, tags, snipes, bets}; snipes carry their window's upWon; bets are tagged (auto) with `limits`, sides lowercase,
+// -> {fills, resolutions, results, events, tags, snipes, cash, bets}; cash = deposits and withdrawals (lib/journal.js); snipes carry their window's upWon; bets are tagged (auto) with `limits`, sides lowercase,
 // plus `tags` (manual tags from the tags store) and `closedBy`.
 export async function loadData({ limits, now = Date.now() }) {
   const src = DEV ? structuredClone(await devFixture())
-    : Object.fromEntries(await Promise.all(['fills', 'resolutions', 'results', 'events', 'tags', 'snipes'].map(async (k) => [k, await getAll(k)])));
+    : Object.fromEntries(await Promise.all(['fills', 'resolutions', 'results', 'events', 'tags', 'snipes', 'cash'].map(async (k) => [k, await getAll(k)])));
   const upWon = new Map(src.results.map((r) => [r.slug, r.upWon]));
   const manual = new Map(src.tags.map((r) => [r.slug, r.tags]));
   const bets = tagBets(buildBets(src.fills, src.resolutions, (s) => upWon.get(s) ?? null), limits).map((b) => ({
@@ -35,7 +35,7 @@ export async function loadData({ limits, now = Date.now() }) {
     tags: manual.get(b.slug) ?? [], closedBy: closedByOf(b, now),
   }));
   const snipes = (src.snipes ?? []).map((r) => ({ ...r, upWon: upWon.get(r.slug) ?? null }));
-  return { fills: src.fills, resolutions: src.resolutions, results: src.results, events: src.events, tags: src.tags, snipes, bets };
+  return { fills: src.fills, resolutions: src.resolutions, results: src.results, events: src.events, tags: src.tags, snipes, cash: src.cash ?? [], bets };
 }
 
 // Fee coefficient: the engine's live value, else computed from the stored fills.

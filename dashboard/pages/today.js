@@ -4,7 +4,7 @@
 import { h, card, kpi, DOT_TAGS, dotTag, TAG_LABEL, TAG_TIP, button, icon, table, bullet, pips, feedDot, segmented, empty, toneOf, limit, money, sideIcon,
   marketLabel, tagChips, trio, dayLabel, eventView, noKeyCard, engineDown, needsKey, keepFocus } from '../ui.js';
 import { fit, dayStrip, lineChart } from '../charts.js';
-import { dayStats, daySeries, curve } from '../../engine/stats.js';
+import { dayStats, daySeries, curve, balanceAfter } from '../../engine/stats.js';
 import { sinceDays } from '../data.js';
 import { suggestions, useLimit } from './settings.js';
 
@@ -99,6 +99,7 @@ function drawCurve(ctx) {
   el.totals.replaceChildren(...(end && r !== 'today' ? [trio(end.gross, end.fees, end.net, 'lead')] : [])); // today's totals are the tiles above
   if (!pts.length) return el.curve.replaceChildren(empty({ text: range === 'all' || r === 'all' ? 'No completed bets yet.' : 'No completed bets in this range.' }));
   const bySlug = new Map(bets.map((b) => [b.slug, b])), tip = h('div', { class: 'tip', hidden: true });
+  const balanceAt = balanceAfter(bets, ctx.data.cash);
   for (const p of pts) p.dot = dotTag(p.auto);
   const n = Object.fromEntries(DOT_TAGS.map((t) => [t, pts.filter((p) => p.dot === t).length]));
   // hovering or focusing a legend entry fades every other tag's dots (dashboard.css [data-focus])
@@ -108,10 +109,10 @@ function drawCurve(ctx) {
     onpointerenter: () => focus(t), onpointerleave: () => focus(null), onfocus: () => focus(t), onblur: () => focus(null) },
     h('i', { class: `sw-tag tag-${t}` }), TAG_LABEL[t], h('span', { class: 'tag-n num' }, n[t]))));
   el.curve.replaceChildren(fit(h('div'), (width) => lineChart({ width, height: 320, points: pts, xUnit: r === 'today' ? 'hour' : 'day',
-    onHover: (hv) => showTip(tip, hv, bySlug.get(hv?.point.slug), width) })), tip);
+    onHover: (hv) => showTip(tip, hv, bySlug.get(hv?.point.slug), width, hv && balanceAt(hv.point.slug, ctx.state?.balance)) })), tip);
 }
 
-function showTip(tip, hv, b, width) {
+function showTip(tip, hv, b, width, balance) {
   if (!hv) return void (tip.hidden = true);
   const row = (label, value, cls) => h('div', { class: 'row' }, label, h('span', { class: ['v num', cls] }, value));
   tip.replaceChildren(...[
@@ -120,7 +121,8 @@ function showTip(tip, hv, b, width) {
     b && row('Net', fmt.money(b.pnl), toneOf(b.pnl)),
     b && row('Fees', nosign(b.fees)),
     hv.point.dot && h('div', { class: 'tag-list' }, ...DOT_TAGS.filter((t) => hv.point.auto.includes(t)).map((t) => h('span', {}, h('i', { class: `sw-tag tag-${t}` }), TAG_LABEL[t]))),
-    row('Running net', fmt.money(hv.point.net), toneOf(hv.point.net))].filter(Boolean));
+    row('Running net', fmt.money(hv.point.net), toneOf(hv.point.net)),
+    balance != null && row('Balance', nosign(balance))].filter(Boolean));
   tip.hidden = false;
   const w = tip.offsetWidth;
   tip.style.left = `${hv.x + 16 + w > width ? hv.x - 16 - w : hv.x + 16}px`;

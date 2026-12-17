@@ -130,6 +130,16 @@ function poller(stored = new Set()) {
   assert.match(calls[1].url, /limit=10&cursor=c%201$/);
   assert.deepEqual(seen.data[0].fills.map((f) => f.id), ['a', 'b']);
 }
+// a new deposit reaches onData as cash; a stored one does not
+{
+  const { p, seen } = poller(new Set(['t1', 'd0']));
+  const dep = (id) => ({ type: 'ACTIVITY_TYPE_ACCOUNT_DEPOSIT', accountBalanceChange: { transactionId: id, status: 'ACCOUNT_BALANCE_CHANGE_STATUS_COMPLETED',
+    amount: { value: '25' }, createTime: '2026-12-12T22:00:00Z' } });
+  reply({ body: { activities: [dep('d1'), trade('t1'), dep('d0')], eof: true } });
+  p.tick(Date.now(), 0);
+  for (let i = 0; i < 4; i++) await flush();
+  assert.deepEqual(seen.data.map((d) => [d.fills.length, d.resolutions.length, d.cash.map((c) => [c.id, c.amount])]), [[0, 0, [['d1', 25]]]]);
+}
 // backfill pages with limit=100 until a page whose items are all stored
 {
   const { p, seen } = poller(new Set(['x2', 'x3']));

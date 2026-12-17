@@ -1,9 +1,10 @@
 // IndexedDB `pmh` (spec G6). Shared by the engine, the dashboard and the service worker; pure module (globalThis.indexedDB only).
-const NAME = 'pmh', VERSION = 7;
+const NAME = 'pmh', VERSION = 8;
 const STORES = {
   secrets: { keyPath: 'id' },
   fills: { keyPath: 'id', indexes: ['ts'] },
   resolutions: { keyPath: 'slug' },
+  cash: { keyPath: 'id' }, // deposits, withdrawals, bonuses and rebates (lib/journal.js normalizeActivities)
   results: { keyPath: 'slug' },
   events: { keyPath: 'id', autoIncrement: true, indexes: ['ts', 'kind'] },
   tags: { keyPath: 'slug' },

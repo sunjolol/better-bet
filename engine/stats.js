@@ -212,6 +212,19 @@ export function curve(bets, fromMs = 0) {
     .map(({ b, t }) => ({ t, gross: (gross += b.gross), net: (net += b.pnl), fees: (fees += b.fees), slug: b.slug, auto: b.auto ?? [] }));
 }
 
+// Account balance just after each completed bet: (slug, live balance) -> USD. Live balance + money still in open bets
+// (stake + fees − sales) − net of every bet completed after it − deposits (+ withdrawals) made after it.
+// cash: {ts, amount} rows from lib/journal.js normalizeActivities.
+// shortcut: trades in other markets (esports, last on 2026-11-15) are not subtracted; upgrade by keeping their cash flow if they return
+export function balanceAfter(bets, cash = []) {
+  const all = curve(bets), at = new Map(all.map((p) => [p.slug, p])), end = all.at(-1)?.net ?? 0;
+  const inOpen = sum(bets.filter((b) => !done(b)).flatMap((b) => b.fills ?? []), (f) => (f.action === 'buy' ? 1 : -1) * f.qty * f.price + f.fee);
+  return (slug, live) => {
+    const p = at.get(slug);
+    return live == null || !p ? null : live + inOpen - end + p.net - sum(cash.filter((c) => c.ts > p.t), (c) => c.amount);
+  };
+}
+
 // Stats tab (specs §6). Everything below counts completed bets only.
 
 // Per-bet mean and its 90% range. With 5 or more trading days the standard error is clustered by trading day (a bad

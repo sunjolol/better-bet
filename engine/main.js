@@ -100,11 +100,12 @@ function signedStatus(status) {
 const poller = createFillsPoller({
   getSigner: getSign,
   now: engineNow,
-  isStored: async (x) => (x.id != null ? model.fills.some((f) => f.id === x.id) : model.resolutions.some((r) => r.slug === x.slug && r.ts === x.ts)),
+  isStored: async (x) => (x.amount != null ? (await db.get('cash', x.id)) != null
+    : x.id != null ? model.fills.some((f) => f.id === x.id) : model.resolutions.some((r) => r.slug === x.slug && r.ts === x.ts)),
   onStatus: ({ okAt, fails }) => Object.assign(model.fillsFeed, { okAt, fails }),
   onHttp: signedStatus,
-  onData: async ({ fills, resolutions }) => {
-    await Promise.all([fills.length && db.put('fills', fills), resolutions.length && db.put('resolutions', resolutions)]);
+  onData: async ({ fills, resolutions, cash }) => {
+    await Promise.all([fills.length && db.put('fills', fills), resolutions.length && db.put('resolutions', resolutions), cash.length && db.put('cash', cash)]);
     const ids = new Set(fills.map((f) => f.id)), slugs = new Set(resolutions.map((r) => r.slug));
     model.fills = [...model.fills.filter((f) => !ids.has(f.id)), ...fills];
     model.resolutions = [...model.resolutions.filter((r) => !slugs.has(r.slug)), ...resolutions];
@@ -115,6 +116,8 @@ const poller = createFillsPoller({
       completeGrade(r.slug, r.upWon); completeHistory(r.slug, r.upWon);
     }
     rebuildBets();
+    // a new trade, settlement or deposit moves the balance: fetch it now so the dashboard's Balance matches its bets
+    if (model.ports.some((p) => p.role === 'dash')) refreshBalance().catch(report('balance'));
   },
 });
 
@@ -1110,8 +1113,9 @@ async function boot() {
   rebuildBets();
   if (signer && !signedStop) {
     poller.backfill(); refreshBalance().catch(report('balance'));
-    // once: fills saved before the your-side fix (lib/journal.js, 2026-12-15) may be the other trader's side
-    if (fillsV?.v !== 2) poller.rescan().then((ok) => ok && db.put('meta', { k: 'fillsV', v: 2 })).catch(report('rescan'));
+    // once: fills saved before the your-side fix (lib/journal.js, 2026-12-15) may be the other trader's side (v2), and
+    // deposits and withdrawals were not kept before 2026-12-16 (v3, for the chart's Balance)
+    if (fillsV?.v !== 3) poller.rescan().then((ok) => ok && db.put('meta', { k: 'fillsV', v: 3 })).catch(report('rescan'));
   }
   new Worker(new URL('./ticker.js', import.meta.url)).onmessage = () => { try { tick(); } catch (e) { report('tick')(e); } };
 }
