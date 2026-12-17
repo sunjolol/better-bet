@@ -56,7 +56,6 @@
     // clip: when watching began, for a wall already there then (its real start is unknown). Only walls still waiting
     // (b ≥ now) are drawn, so "to now" is always true; a closed window's walls run to the close.
     wall: (w, btc, ptb, clip, closed) => `${w.side === 'bid' ? 'Buy' : 'Sell'} wall · $${px$(w.p)}\n${usd(w.usd)} waiting${VENUE[w.venue] ? ` on ${VENUE[w.venue]}` : ''} ${ptb != null && (w.p - btc) * (w.p - ptb) < 0 ? 'between BTC and the price to beat' : w.p < btc ? 'below BTC' : 'above BTC'} ${clip != null ? `since watching began at ${F.clock(clip * 1000)}` : since(w.a)}. The bar runs from then to ${closed ? 'the close' : 'now'}.`,
-    finish: 'Reading\nThe chance each side wins from the four lines below alone, without the market\'s odds. Each line counts as much as it has called past windows, relearned after every window BetterBet watches.',
     // apart: how the needle's side did in past windows when the needle and the market were as far apart as now (history.js
     // fitReading record), shown from the 30 windows the Track record also waits for
     gauge: (f) => `Reading: ${f.side === 'down' ? 'Down' : 'Up'} ${f.score}%\nThe needle is the lines' chance; the tick is the market's${f.market == null ? ', which has no odds right now.' : ` ${pc(f.market)}.`}${
@@ -366,7 +365,7 @@
       : '<svg width="11" height="11" viewBox="0 0 11 11"><path d="M2 5.5h7" style="stroke:var(--text-3);stroke-width:1.6"/></svg>');
   function finishCell(f, closed) {
     // after the close the engine sends the last reading before the end, frozen, or null (plan §10)
-    const head = `<div class="cell fin"><div class="ttl"><span${tip(TIPS.finish)}>Reading</span>${f && closed ? '<span class="m">At close</span>' : ''}</div>`;
+    const head = '<div class="cell fin">'; // no title: the gauge and its UP or DOWN figure say what the column is
     if (!f) return `${head}<div class="one">${closed ? 'The window has closed, so the score has stopped.' : 'No score yet: it needs a few minutes of BTC prices.'}</div></div>`;
     const W = 148, cx = W / 2, cy = 72, R = 60, SW = 12;
     // p: 0 = all the way Down (left), 1 = all the way Up (right), the same way round as the panel's lead meter
@@ -391,7 +390,7 @@
     const v = f.value, vd = v && Math.round(v.worth * 100) - Math.round(v.cost * 100);
     const val = !v ? '<div class="val"></div>' : `<div class="val ${vd > 0 ? 'gain' : vd < 0 ? 'loss' : ''}"${tip(TIPS.value(v))}>${v.side === 'up' ? 'Up' : 'Down'} worth <b>${c0(v.worth)}</b> · costs ${c0(v.cost)}</div>`;
     return `${head}${g}<div class="score${up ? ' up' : ''}">${f.score == null ? F.DASH : `${up ? 'UP' : 'DOWN'} ${f.score}%`}</div>`
-      + `<div class="mk">${mp == null ? `Market: no odds right now` : `<i></i>Market: ${up ? 'Up' : 'Down'} ${pc(f.market)}`}</div>${val}`
+      + `<div class="mk">${mp == null ? `Market: no odds right now` : `<i></i>Market${closed ? ' at close' : ''}: ${up ? 'Up' : 'Down'} ${pc(f.market)}`}</div>${val}`
       + `<div class="why">${rows}</div><div class="rec"${tip(TIPS.record(r))}>${rec}</div></div>`;
   }
 
