@@ -39,6 +39,14 @@ const sleep = (ms) => new Promise((r) => realTimeout(r, ms));
 const flush = async (n = 20) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
 const until = async (cond, what) => { for (let i = 0; i < 400 && !cond(); i++) await sleep(5); assert.ok(cond(), what); };
 console.error = (...a) => F.errors.push(a.join(' '));
+// WebAudio: a context that runs and keeps the pitch of every note it is given (engine/alerts.js playTone)
+F.tones = [];
+globalThis.AudioContext = class {
+  state = 'running'; currentTime = 0; destination = {};
+  async resume() {}
+  createGain() { return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect: (x) => x }; }
+  createOscillator() { const o = { frequency: {}, connect: (x) => x, start() { F.tones.push(o.frequency.value); }, stop() {} }; return o; }
+};
 
 const conn = [];
 globalThis.chrome = { runtime: {
@@ -278,6 +286,17 @@ const signedStop = () => F.db.meta?.get('signedStop');
   assert.ok(ps.aids.project?.center.length > 1 && ps.aids.project.hi.at(-1) > ps.aids.project.center[0], 'a live cone');
   assert.deepEqual(ps.aids.record, { waves: JSON.parse(AID_RECORDS).waves['5m'], project: JSON.parse(AID_RECORDS).project['5m'] });
   assert.equal(ps.aids.project.width, JSON.parse(AID_RECORDS).cone['5m'].width, 'the cone at the shipped width until the learning step answers');
+  // whales: no signal from the one $300 bet; four more wallets betting $300 on Up in the first half make five that agree
+  assert.deepEqual([ps.whale.on, ps.whale.wait, ps.whale.sig, ps.whale.other], [4, false, null, null]);
+  F.intl[`c-btc-updown-5m-${start}`].push(...['0x1', '0x2', '0x3', '0x4'].map((w, i) => ({ side: 'BUY', outcome: 'Up', price: 0.6, size: 500, timestamp: start + 70 + i, proxy_wallet: w })));
+  F.tones.length = 0;
+  await step(e, 6); // polymarket.com is read every 5 s
+  await until(() => F.tones.length === 4, 'the whale chime played');
+  assert.deepEqual(F.tones, [587, 880, 587, 880]);
+  const wh = panel.last().whale;
+  assert.deepEqual([wh.sig.kind, wh.sig.side, wh.sig.what, wh.sig.rec.n, wh.today.n], ['Five wallets agree, first half', 'up', '5 wallets bet $1,500 on Up, and none on Down.', 573, 1]);
+  assert.deepEqual(F.db.meta.get('whaleLive').v.log.map((x) => [x.kind, x.side, x.upWon]), [['agree', 'up', null]]);
+  F.intl[`c-btc-updown-5m-${start}`].splice(2); // back to the one bet the checks below count
   // the grid: each UTC hour of BTC's 5 s points the index has given, saved for Project's past charts and the typical move
   const hours = [...(F.db.grid?.values() ?? [])];
   assert.ok(hours.length >= 1 && hours.every((c) => c.h % 3600 === 0 && c.px.length === 720), 'hour records');
@@ -357,6 +376,9 @@ const signedStop = () => F.db.meta?.get('signedStop');
   shift = (start + 300 + 8) * 1000 - realNow(); // the close's 1 s average lands 3 s after the end
   await step(e, 3);
   assert.equal(F.db.grades.get(slug).upWon, 45000 + 40 * Math.sin((start + 299) / 97) >= 45000 + 40 * Math.sin((start - 1) / 97) ? 1 : 0);
+  // the whale signal the last engine saw in this window gets its result (a true or false, never the stored 1 or 0)
+  await until(() => F.db.meta.get('whaleLive').v.log[0].upWon != null, 'the whale signal got its result');
+  assert.equal(F.db.meta.get('whaleLive').v.log[0].upWon, F.db.grades.get(slug).upWon === 1);
   // closed (plan §10, the panel's settling phase): the clock, the line and the columns stop at the close. This deck was last
   // open at start + 190, so its reading at the close is unknown: no score, no NOW, walls or TRADED (never the book after it)
   const dc = decks(d4).at(-1);

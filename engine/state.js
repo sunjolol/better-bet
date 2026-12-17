@@ -342,7 +342,7 @@ export function buildPanelState(model, ctx) {
     v: 1, now, key: model.key, mode, follow: seriesOf(ctx?.follow), market, phase, clock, index,
     chart: ix?.samples?.length ? chartOf(ix.samples, market, phase, ptb, nowSec, markers, projected, model.upHist?.[market.slug], aids, sigUsd(ix.sigma, last.px, model.rates?.volByHour, nowSec)) : null,
     aids,
-    lockIn, sides: sidesOf(model, market, phase, feeds), value: valueFor(model, market, feeds), position, result, cooldown: cooldownOf(model),
+    lockIn, sides: sidesOf(model, market, phase, feeds), value: valueFor(model, market, feeds), whale: model.whale?.[slug] ?? null, position, result, cooldown: cooldownOf(model),
     verdict: verdictOf(model, { holding: !!position, feeds }), bars: barsOf(model), stop: stopCardOf(model), brk: brkOf(model),
     tape: tape.slice(0, 12).map((b) => tapeRow(model, b, feeds)), tapeTotal: tape.length, log: logOf(model, market, nowSec, feeds),
     today: { net: ds.net, fees: ds.feesDone, bets: ds.bets, wins: ds.wins, losses: ds.losses }, // fees of the bets in net, so "after $X fees" adds up
@@ -363,6 +363,7 @@ export function buildDashState(model) {
     clockOffsetMs: Math.round(model.clockOffset || 0), audioBlocked: !!model.audioBlocked, dataVersion: model.dataVersion,
     rec: model.rec,
     // what the window history taught, for Settings: each length's snipe result at the user's rule, and the history's size
+    whales: model.whaleLive?.recs ?? null, // the whale signals' live records, for Settings › Whales (main.js whaleStep)
     learned: model.learned && { snipes: Object.fromEntries(Object.entries(model.learned.snipes ?? {}).map(([hz, s]) => [hz, { all: s.all, from: s.from, to: s.to }])), hist: model.learned.hist, at: model.learned.at },
   };
 }

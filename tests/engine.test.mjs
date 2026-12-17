@@ -850,7 +850,7 @@ const ids = (fired) => fired.map((f) => `${f.ruleId}/${f.tier}`);
   // the dashboard state has exactly the G4 keys
   const dashPath = path.join(HERE, '../dev/dashboard-fixture.json');
   const ds = ST.buildDashState(fixtureModel('holding'));
-  assert.deepEqual(Object.keys(ds), ['v', 'now', 'key', 'feeds', 'verdict', 'bars', 'stop', 'brk', 'cooldown', 'today', 'session', 'theta', 'open', 'panelVisible', 'balance', 'gatewayPaused', 'clockOffsetMs', 'audioBlocked', 'dataVersion', 'rec', 'learned']);
+  assert.deepEqual(Object.keys(ds), ['v', 'now', 'key', 'feeds', 'verdict', 'bars', 'stop', 'brk', 'cooldown', 'today', 'session', 'theta', 'open', 'panelVisible', 'balance', 'gatewayPaused', 'clockOffsetMs', 'audioBlocked', 'dataVersion', 'rec', 'whales', 'learned']);
   assert.equal(ds.open.length, 1); assert.equal(ds.open[0].status, 'open'); assert.equal(ds.panelVisible, true);
   if (fs.existsSync(dashPath)) assert.deepEqual(Object.keys(ds).sort(), Object.keys(JSON.parse(fs.readFileSync(dashPath, 'utf8')).state).sort());
   console.log('state ok');
@@ -1035,6 +1035,25 @@ function fixtureStates() {
   const io = () => { const log = { play: [], notify: [] }; return { log, play: (id) => log.play.push(id), notify: (n) => log.notify.push(n), flash: () => {}, anyPanelVisible: true }; };
   let x = io(); A.dispatch(f, m, x); assert.deepEqual([x.log.play, x.log.notify.length], [['value_buy'], 0]);
   x = io(); A.dispatch(f, { ...m, settings: withDefaults({ alerts: { value_buy: false } }) }, x); assert.equal(x.log.play.length, 0);
+
+  // whale signal: once per window, side and agreement while it can still be copied as tested (90 s from the whale's
+  // bet); never for two kinds pointing opposite ways, nor while a cool-down shows unless asked
+  {
+    const sig = (mm, o = {}) => ({ side: 'up', at: mm.now / 1000 - 20, ask: 0.63, what: 'A top bettor bought $340 of Up at 61¢.', short: 'A top bettor bought $340 of Up at 61¢', also: null, rec: { two: false }, ...o });
+    const WH = (mm, s, other = null) => { if (s) mm.whale = { [slug]: { sig: s, other } }; return A.detect(mm).filter((y) => y.alertId === 'whale_signal'); };
+    const w = at(200);
+    assert.deepEqual(WH(w, sig(w)).map((y) => [y.title, y.message, y.pageSlug]), [['BTC 5m · whale signal', 'Buy Up now at 63¢ and hold it until the window ends. A top bettor bought $340 of Up at 61¢.', M0.pageSlug]]);
+    assert.equal(WH(w).length, 0);
+    assert.deepEqual(WH(w, sig(w, { also: '5 wallets bet on Up too.', rec: { two: true } })).map((y) => [y.title, y.message]),
+      [['BTC 5m · two whale signals agree', 'Buy Up now at 63¢ and hold it until the window ends. A top bettor bought $340 of Up at 61¢. 5 wallets bet on Up too.']]);
+    const late = at(200); assert.equal(WH(late, sig(late, { at: late.now / 1000 - 91 })).length, 0);
+    const mix = at(200); assert.equal(WH(mix, sig(mix), sig(mix, { side: 'down' })).length, 0);
+    const q = at(200, cool); assert.equal(WH(q, sig(q)).length, 0);
+    const loud = at(200, cool); loud.settings = withDefaults({ ...loud.settings, whales: { quiet: false } }); assert.equal(WH(loud, sig(loud)).length, 1);
+    x = io(); A.dispatch(WH(at(200), sig(w)), m, x); assert.deepEqual(x.log.play, ['whale_signal']);
+    x = io(); A.dispatch(WH(at(200), sig(w)), { ...m, settings: withDefaults({ alerts: { whale_signal: false } }) }, x); assert.equal(x.log.play.length, 0);
+    assert.deepEqual(withDefaults({ whales: { fade: false } }).whales, { top: true, favorite: true, agree: true, fade: false, quiet: true });
+  }
 
   // settings: defaults, partial merge, validation
   assert.deepEqual(withDefaults({}).value, { '5m': { on: false, minMins: 3, maxGap: 100, minOdds: 67 }, '15m': { on: true, minMins: 9, maxGap: 150, minOdds: 67 }, quiet: true });

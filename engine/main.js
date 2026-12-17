@@ -20,6 +20,7 @@ import { marketFor, watchOf, isView, hasAids, buildPanelState, buildDashState, s
 import { gridOf, minutePoints, sigUsd, wavesAt, projectAt, pastLibrary, pastCount, finishScore, halfTimeOf, gradeHalf, FLOW_MIN, LINES, BIG_USD } from './aids.js';
 import { needleOf, worthOf, linePushes, lineLearned, recordAt, featuresOf, betInputs, ratingModel, judgeOf, addRecords, hourSigma, zKey } from './history.js';
 import { createIntl, intlSlug } from './intl.js';
+import { KINDS, KIND_NAME, BASE, FRESH_S, signalsOf, recordOf, copyResult, describe } from './whales.js';
 import { fee } from '../lib/math.js';
 import { createSpotFeeds } from './spot.js';
 import { createBigTrades, LEAD, ROW, BAND_ROWS } from './book.js';
@@ -44,6 +45,7 @@ const model = {
   reentrySecs: null, suggestedLoss: null, // your median re-entry after a loss (n ≥ 10); the suggested daily loss limit
   rec: { status: 'off', reason: 'off', since: Date.now() }, // DashState.rec (recorder.status())
   lightUp: null, // value-snipe lights, Up terms (lib/lights.js upSignals)
+  whale: {}, // the panel's whale card per BTC slug (whaleStep)
   aids: {}, aidRecords: null, past: null, // Waves and Project per BTC slug (updateAids); their shipped records (data/aid-records.json); Project's past BTC (aids.js pastLibrary)
   finishRec: null, // the Finish score's live record per window length (state.js finishRecord over the grades store)
   // what engine/learn.js last worked out from the window history: { fits, snipes, hist, at } (rates go to model.rates)
@@ -392,6 +394,73 @@ const intl = createIntl({
 });
 let sweptSince = null;
 const judge = (w) => (wallets.has(w) && walletModel ? judgeOf(wallets.get(w), walletModel) : null);
+
+// ---------- Whale signals (engine/whales.js): the panel's whale card, its chime and its live record ----------
+// slug -> { m, kinds: { kind: { side, t, fresh, ask } }, two }: each kind's first signal in a BTC window on screen, with
+// the Polymarket US ask of its side when BetterBet first saw it, learned once the window's result is in. two: the first
+// later kind on the first signal's side, as research/whale_copy.mjs tested "two kinds agree", bought at its own signal.
+const whaleSeen = new Map();
+let whaleLive = (model.whaleLive = { recs: {}, log: [] }); // recs[kind | 'two'][hz] = { n, sum, won, paid }; log: the card's first signals (2 days)
+const whaleWho = (w) => { const r = wallets.get(w), j = judge(w); return r && j ? { S: r.S, P: r.P, r: j.r } : null; };
+const whaleRec = (k, hz) => recordOf(BASE[k][hz], whaleLive.recs[k]?.[hz]);
+const saveWhales = () => {
+  const from = model.now / 1000 - 2 * DAY_S;
+  whaleLive.log = whaleLive.log.filter((e) => e.t >= from);
+  db.put('meta', { k: 'whaleLive', v: whaleLive }).catch(report('whales'));
+};
+
+// once a second, for the BTC windows on screen: the card (model.whale[slug]); then any window whose result is in
+function whaleStep(ms, nowSec) {
+  const W = withDefaults(model.settings).whales, on = KINDS.filter((k) => W[k]), SIDE = { up: 'Up', down: 'Down' };
+  for (const m of ms) {
+    if (m.asset !== 'btc' || !BASE.top[m.horizon]) continue;
+    const hz = m.horizon, bets = intl.bets(intlSlug(hz, m.start)), askOf = (side) => sidesOf(model, m, 'pre')?.[side]?.ask ?? null;
+    if (!on.length || nowSec >= m.end) { model.whale[m.slug] = null; continue; }
+    const x = whaleSeen.get(m.slug) ?? whaleSeen.set(m.slug, { m, kinds: {}, two: null }).get(m.slug);
+    const all = bets ? signalsOf(bets, m, whaleWho) : [];
+    for (const s of all) {
+      if (x.kinds[s.kind]) continue;
+      const fresh = nowSec - s.t <= FRESH_S;
+      x.kinds[s.kind] = { side: s.side, t: s.t, fresh, ask: fresh ? askOf(s.side) : null };
+    }
+    const a2 = all.find((s) => s !== all[0] && s.side === all[0].side);
+    if (a2 && !x.two) x.two = { side: a2.side, ask: x.kinds[a2.kind].ask };
+    const shown = all.filter((s) => on.includes(s.kind)), A = shown[0];
+    const also = A && shown.find((s) => s !== A && s.side === A.side), B = A && shown.find((s) => s.side !== A.side);
+    if (A && x.kinds[A.kind].fresh && !whaleLive.log.some((e) => e.slug === m.slug)) {
+      whaleLive.log.push({ slug: m.slug, hz, t: A.t, side: A.side, kind: A.kind, upWon: null });
+      saveWhales();
+    }
+    const card = (s, s2) => {
+      const d = describe(s, whaleWho), d2 = s2 && describe(s2, whaleWho);
+      return { side: s.side, at: (s2 ?? s).t, kind: KIND_NAME[s.kind], kindTip: d2 ? `${d.tip}\n\n${d2.tip}` : d.tip, what: d.what, short: d.short,
+        also: d2?.also ?? null, ask: askOf(s.side), rec: s2 ? { ...whaleRec('two', hz), two: true } : whaleRec(s.kind, hz) };
+    };
+    const day = fmt.dayKey(model.now), today = whaleLive.log.filter((e) => e.hz === hz && fmt.dayKey(e.t * 1000) === day);
+    const last = whaleLive.log.filter((e) => e.hz === hz && e.slug !== m.slug).at(-1);
+    model.whale[m.slug] = {
+      on: on.length, wait: !bets, today: { n: today.length, won: today.filter((e) => e.upWon != null && (e.side === 'up') === e.upWon).length },
+      last: last ? `Last signal: ${fmt.clock(last.t * 1000)}, ${SIDE[last.side]} (${KIND_NAME[last.kind].toLowerCase()}). ${last.upWon == null ? 'No result yet.' : `${last.upWon ? 'Up' : 'Down'} won.`}` : null,
+      sig: A ? card(A, B ? null : also) : null, other: B ? card(B) : null,
+    };
+  }
+  // learn: every copy BetterBet could show in time, at the ask it showed, plus the fee, held to the close
+  for (const [slug, x] of whaleSeen) {
+    const res = model.results[slug]?.upWon; // stored as 1 or 0
+    if (res == null) { if (nowSec > x.m.end + 3600) whaleSeen.delete(slug); continue; }
+    const upWon = !!res;
+    const add = (k, side, ask) => {
+      if (ask == null) return;
+      const won = (side === 'up') === upWon, r = ((whaleLive.recs[k] ??= {})[x.m.horizon] ??= { n: 0, sum: 0, won: 0, paid: 0 });
+      r.n++; r.sum += copyResult(ask, won, model.theta.value); r.won += won ? 1 : 0; r.paid += ask;
+    };
+    for (const [k, s] of Object.entries(x.kinds)) add(k, s.side, s.ask);
+    if (x.two) add('two', x.two.side, x.two.ask);
+    for (const e of whaleLive.log) if (e.slug === slug) e.upWon = upWon;
+    whaleSeen.delete(slug);
+    saveWhales();
+  }
+}
 // the Whales inputs for window m at second sec: { intl, us, T, moveT, span, usSpan }, a feed null when it is not
 // connected; its figures from the bets of the user's floor (BIG_USD) or more, its inputs from those of the measured size.
 // Polymarket US's trade feed runs only while a deck is open, so it counts from then when that is later (usSpan says so).
@@ -921,7 +990,7 @@ function tick() {
   if (newSecond) {
     const ms = [...new Map(shown.map(([, m]) => [m.slug, m])).values()];
     intl.tick(ms.filter((m) => m.asset === 'btc' && (m.horizon === '5m' || m.horizon === '15m')).map((m) => intlSlug(m.horizon, m.start)));
-    logHistory(ms, nowSec); aidHalves(ms, nowSec); learnStep();
+    logHistory(ms, nowSec); aidHalves(ms, nowSec); learnStep(); whaleStep(ms, nowSec);
   }
   if (newSecond && (!gridNext || every('grid', 60e3))) logGrid(nowSec); // at once until the first points are in, then once a minute
   if (every('sigma', 60e3)) for (const a of watch.assets) updateSigma(a, second);
@@ -939,7 +1008,7 @@ function runRules() {
 // drop per-slug and per-second memory for windows nobody watches any more
 function prune(watched, nowSec) {
   const old = (slug) => !watched.has(slug) && (parseMarket(slug)?.end ?? 0) < nowSec - 3600;
-  for (const map of [model.books, model.odds, model.lockSamples, model.upHist, oddsAt, settleTries, model.aids, deckBase, atClose]) for (const k of Object.keys(map)) if (old(k)) delete map[k];
+  for (const map of [model.books, model.odds, model.lockSamples, model.upHist, oddsAt, settleTries, model.aids, model.whale, deckBase, atClose]) for (const k of Object.keys(map)) if (old(k)) delete map[k];
   for (const s of Object.keys(exactTries)) if (+s < nowSec - 7200) delete exactTries[s];
   for (const ix of Object.values(model.index)) for (const s of Object.keys(ix.avg)) if (+s < nowSec - DAY_S) delete ix.avg[s];
   if (every('pruneResults', 3600e3)) pruneResults().catch(report('prune'));
@@ -968,7 +1037,7 @@ async function loadSettings() {
 }
 
 async function boot() {
-  const [settings, rates, fills, resolutions, results, guardRow, targetsRow, s, signedStop, recMeta, recWarned, snipeRows, fillsV, gradeRows, aidRecords, pastBin, learnedRow, ratesRow, histRows, gridRows, volRow, walletFile, walletRows, sweptRow] = await Promise.all([
+  const [settings, rates, fills, resolutions, results, guardRow, targetsRow, s, signedStop, recMeta, recWarned, snipeRows, fillsV, gradeRows, aidRecords, pastBin, learnedRow, ratesRow, histRows, gridRows, volRow, walletFile, walletRows, sweptRow, whaleRow] = await Promise.all([
     loadSettings(),
     fetch(new URL('../data/base-rates.json', import.meta.url)).then((r) => r.json()),
     db.getAll('fills'), db.getAll('resolutions'), db.getAll('results'), db.get('meta', 'guard'), db.get('meta', 'targets'), loadSigner(engineNow),
@@ -985,6 +1054,7 @@ async function boot() {
     db.getAll('grid'), db.get('meta', 'volHours'),
     // the wallet records: the bundled ones (research/big_bets.mjs) and those grown since
     fetch(chrome.runtime.getURL('data/wallets.json')).then((r) => (r.ok ? r.json() : null)).catch(() => null), db.getAll('wallets'), db.get('meta', 'intlSwept'),
+    db.get('meta', 'whaleLive'), // the whale signals' live record (whaleStep)
   ]);
   recorder.boot(recMeta?.v ?? null); // the engine gap from the last flush to now
   recWarnedAt = recWarned?.v ?? null;
@@ -1006,6 +1076,7 @@ async function boot() {
   else for (const { w } of walletRows) db.del('wallets', w).catch(report('wallets'));
   for (const { w, ...r } of fresh ? walletRows : []) { liveRecs.set(w, r); const b = wallets.get(w); wallets.set(w, b ? { n: b.n + r.n, e: b.e + r.e, v: b.v + r.v, S: b.S + (r.S ?? 0), P: b.P + (r.P ?? 0) } : { S: 0, P: 0, ...r }); }
   walletModel = ratingModel(wallets.values());
+  if (whaleRow?.v) whaleLive = model.whaleLive = whaleRow.v;
   intl.sweptFrom(Math.max(fresh ? sw?.to ?? 0 : 0, fileTo));
   buildGrid(pastBin, gridRows, nowSec);
   for (const g of gradeRows) grades.set(g.slug, g);

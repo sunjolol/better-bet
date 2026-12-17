@@ -10,6 +10,7 @@ import { suggestLimits, DEFAULT_THETA } from '../../engine/stats.js';
 import { get, getAll } from '../../engine/db.js';
 import { recSummary, exportRecording } from '../../engine/recorder.js';
 import { DEV, devFixture, download } from '../data.js';
+import { KINDS, KIND_NAME, KIND_HINT, BASE, recordOf } from '../../engine/whales.js';
 
 const { money, clock, date, ago, duration, ZONE } = globalThis.fmt;
 
@@ -333,7 +334,7 @@ const ALERT_ROWS = [
   ['reality_check', 'Reality check', 'Every so often during a long session'],
   ['guard_stop', 'Stop', 'Daily loss limit or losing streak reached'],
 ];
-const SECTIONS = [['key', 'API key'], ['limits', 'Limits'], ['alerts', 'Alerts'], ['value', 'Value snipe'], ...(DEV ? [['whales', 'Whales']] : []), ['target', 'Sell target'], ['appearance', 'Appearance'], ['recorder', 'Recorder'], ['data', 'Data']];
+const SECTIONS = [['key', 'API key'], ['limits', 'Limits'], ['alerts', 'Alerts'], ['value', 'Value snipe'], ['whales', 'Whales'], ['target', 'Sell target'], ['appearance', 'Appearance'], ['recorder', 'Recorder'], ['data', 'Data']];
 
 let P = null; // this page's live elements and local state
 
@@ -359,6 +360,8 @@ export function mount(root, ctx) {
   P.audio = h('div', {});
   P.value = h('div', {});
   P.valueMsg = msgEl();
+  P.whales = h('div', {});
+  P.whalesMsg = msgEl();
   P.target = h('div', {});
   P.targetMsg = msgEl();
   P.pal = h('div', {});
@@ -380,7 +383,7 @@ export function mount(root, ctx) {
     }),
     alerts: card({ title: 'Alerts', span: 8, body: [P.alerts, P.audio] }),
     value: card({ title: 'Value snipe', span: 8, actions: h('span', { class: 'set-p small' }, 'BTC windows · every change applies right away'), body: [P.value, P.valueMsg] }),
-    ...(DEV ? { whales: card({ title: 'Whales', span: 8, actions: h('span', { class: 'set-p small' }, 'polymarket.com bets · every switch applies right away'), body: [P.whales = h('div', {})] }) } : {}),
+    whales: card({ title: 'Whales', span: 8, actions: h('span', { class: 'set-p small' }, 'polymarket.com bets · every switch applies right away'), body: [P.whales, P.whalesMsg] }),
     target: card({ title: 'Sell target', span: 8, actions: h('span', { class: 'set-p small' }, 'Every change applies right away'), body: [P.target, P.targetMsg] }),
     appearance: card({ title: 'Appearance', span: 8, body: [P.pal] }),
     recorder: card({
@@ -407,7 +410,7 @@ export function mount(root, ctx) {
   Object.values(cards).forEach((c) => io.observe(c));
 
   root.append(h('div', { class: 'set-wrap' }, ...Object.values(cards)), nav);
-  drawKey(true); drawLimits(); drawAlerts(); drawValue(); if (DEV) drawWhales(); drawTarget(); drawPalette(); drawRec(); drawData(); syncSave();
+  drawKey(true); drawLimits(); drawAlerts(); drawValue(); drawWhales(); drawTarget(); drawPalette(); drawRec(); drawData(); syncSave();
   refreshRec();
   const timer = setInterval(() => (cards.recorder.isConnected ? refreshRec() : clearInterval(timer)), 60e3);
 }
@@ -415,8 +418,8 @@ export function mount(root, ctx) {
 export function update(ctx, what) {
   if (!P) return;
   P.ctx = ctx;
-  if (what === 'state') { drawKey(); drawAudio(); drawRec(); drawValue(); drawTarget(); return; }
-  if (what === 'settings') { drawLimits(); drawAlerts(); drawValue(); drawTarget(); drawPalette(); drawRec(); return; }
+  if (what === 'state') { drawKey(); drawAudio(); drawRec(); drawValue(); drawWhales(); drawTarget(); return; }
+  if (what === 'settings') { drawLimits(); drawAlerts(); drawValue(); drawWhales(); drawTarget(); drawPalette(); drawRec(); return; }
   if (what === 'data') { drawData(); drawLimits(); }
 }
 
@@ -608,29 +611,34 @@ function drawValue() {
       h('div')));
 }
 
-// ----- whales card (design mock: dev pages only until the engine sends whale signals) -----
-// One switch per kind of whale move. Records: research/whale_copy.mjs, Polymarket US asks 30 to 90 s after the bet, the
-// fee, held to the close; 60 days to 2026-12-12.
-const WHALE_KINDS = [
-  ['top', 'Top bettor, second half', 'A wallet that has made 25% or more on $5,000 or more staked bets $50 or more after the window is half over. You buy the same side.', { '15m': [2.7, 536], '5m': [2.2, 237] }],
-  ['favorite', 'Big bet on the favorite, second half', 'Someone bets $2,000 or more on the side priced 50¢ or more after the window is half over. You buy the same side.', { '15m': [7.6, 95], '5m': [1.7, 59] }],
-  ['agree', 'Five wallets agree, first half', 'Five or more wallets bet $200 or more each on one side in the first half, at least twice as many as on the other side. You buy that side.', { '15m': [0.6, 329], '5m': [2.9, 573] }],
-  ['fade', 'Bet against a cheap-side bet', 'A wallet with a better-than-average record bets $500 or more on the side priced under 50¢. You buy the other side.', { '15m': [8.4, 117], '5m': [1.8, 163] }],
-];
+// ----- whales card -----
+// One switch per kind of whale move (settings.whales), each with its record: the research's (engine/whales.js BASE) plus
+// every copy the panel has shown since (the engine's live records), the chime and the quiet switch.
 function drawWhales() {
-  const on = { top: true, favorite: true, agree: true, fade: true }, chime = true;
+  const s = withDefaults(P.ctx.settings), W = s.whales, live = P.ctx.state?.whales ?? null;
+  if (same(P.whales, [W, s.alerts.whale_signal, live])) return;
+  const save = (next, said) => P.ctx.saveSettings(next).then(() => showMsg(P.whalesMsg, said, false, 'check'));
+  const setW = (k, on, said) => { const n = withDefaults(P.ctx.settings); save({ ...n, whales: { ...n.whales, [k]: on } }, said); };
   const nm = (t, hint) => h('div', { class: 'name', style: 'padding:10px 0' }, t, h('small', {}, hint));
-  const rec = ([c, n]) => h('div', { class: 'set-side num', style: 'flex-direction:column;align-items:flex-end;justify-content:center' },
-    h('span', { style: `color:var(--${c < 0 ? 'loss' : 'text-1'})` }, `${c < 0 ? '−' : '+'}${Math.abs(c).toFixed(1)}¢ a share`), h('small', {}, `over ${n.toLocaleString('en-US')} windows`));
+  const rec = (k, hz) => {
+    const r = recordOf(BASE[k][hz], live?.[k]?.[hz]), c = r.cents * 100;
+    return h('div', { class: 'set-side num', style: 'flex-direction:column;align-items:flex-end;justify-content:center' },
+      h('span', { style: `color:var(--${c < 0 ? 'loss' : 'text-1'})` }, `${c < 0 ? '−' : '+'}${Math.abs(c).toFixed(1)}¢ a share`), h('small', {}, `over ${r.n.toLocaleString('en-US')} windows`));
+  };
+  const cell = (t) => h('div', { class: 'set-side', style: 'border-top:0;min-height:24px;justify-content:flex-end' }, t);
   redraw(P.whales,
-    h('p', { class: 'set-p' }, 'When a kind you switch on fires, the deck shows what to buy and why, with a chime. Records are what copying made: the Polymarket US price 30 to 90 seconds after the whale, plus the fee, held to the close. They update with every window BetterBet watches.'),
+    h('p', { class: 'set-p' }, 'When a kind you switch on fires, the panel shows what to buy and why, with a chime. Records are what copying made: the Polymarket US price within 90 seconds of the whale, plus the fee, held until the window ended. They update with every window the panel shows.'),
     h('div', { class: 'set-alerts', style: 'grid-template-columns:minmax(0,1fr) 130px 130px auto;align-items:stretch;margin-top:var(--sp-4)' },
-      h('div', { style: 'border-top:0;min-height:24px' }), h('div', { class: 'set-side', style: 'border-top:0;min-height:24px;justify-content:flex-end' }, '15m windows'), h('div', { class: 'set-side', style: 'border-top:0;min-height:24px;justify-content:flex-end' }, '5m windows'), h('div', { style: 'border-top:0;min-height:24px' }),
-      ...WHALE_KINDS.flatMap(([k, name, desc, R]) => [nm(name, desc), rec(R['15m']), rec(R['5m']), h('div', {}, toggle({ label: name, hideLabel: true, checked: on[k], onChange: () => {} }))])),
+      h('div', { style: 'border-top:0;min-height:24px' }), cell('15m windows'), cell('5m windows'), h('div', { style: 'border-top:0;min-height:24px' }),
+      ...KINDS.flatMap((k) => [nm(KIND_NAME[k], KIND_HINT[k]), rec(k, '15m'), rec(k, '5m'),
+        h('div', {}, toggle({ label: KIND_NAME[k], hideLabel: true, checked: W[k], onChange: (on) => setW(k, on, `${KIND_NAME[k]} is ${on ? 'on' : 'off'}.`) }))])),
     h('div', { class: 'set-alerts', style: 'margin-top:var(--sp-5)' },
-      nm('Whale signal chime', 'When a kind you switched on fires; desktop notification too when no deck is in view'),
-      h('div', {}, toggle({ label: 'Whale signal chime', hideLabel: true, checked: chime, onChange: () => {} })),
-      h('div', {}, button({ label: 'Test', icon: 'play', onClick: () => {} }))));
+      nm('Whale signal chime', 'When a signal to buy shows, and again when a second kind agrees; desktop notification too when no panel is in view'),
+      h('div', {}, toggle({ label: 'Whale signal chime', hideLabel: true, checked: s.alerts.whale_signal, onChange: (on) => save({ ...withDefaults(P.ctx.settings), alerts: { ...withDefaults(P.ctx.settings).alerts, whale_signal: on } }, `Whale signal chime is ${on ? 'on' : 'off'}.`) })),
+      h('div', {}, button({ label: 'Test', icon: 'play', onClick: () => testAlert('whale_signal') })),
+      nm('Quiet during cool-down and breaks', 'No whale chime while a cool-down, break or stop is showing'),
+      h('div', {}, toggle({ label: 'Quiet during cool-down and breaks', hideLabel: true, checked: W.quiet, onChange: (on) => setW('quiet', on, on ? 'The whale chime stays quiet during a cool-down, break or stop.' : 'The whale chime plays during cool-downs and breaks too.') })),
+      h('div')));
 }
 
 // ----- sell target card -----

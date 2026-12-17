@@ -1,10 +1,12 @@
 // Alerts (spec F): the tone table, non-guard alert detection, dispatch rules and WebAudio tones.
 // Guard alerts come from guardrails.evaluate; both kinds go through dispatch.
 import '../ui/format.js';
-import { GUARD_MIN_VOLUME } from '../lib/settings.js';
+import { GUARD_MIN_VOLUME, withDefaults } from '../lib/settings.js';
 import { positionOf } from './position.js';
 import { currentSession, isUnresolved } from './stats.js';
 import { feedsOf, marketFor, valueFor } from './state.js';
+import { stopCardOf, cooldownOf } from './guardrails.js';
+import { FRESH_S } from './whales.js';
 
 // notes: { hz, at (ms from start), ms (length) }. plays: 'always', or 'hidden' = only when no panel is visible.
 export const ALERTS = Object.freeze({
@@ -24,11 +26,14 @@ export const ALERTS = Object.freeze({
     notes: [{ hz: 740, at: 0, ms: 220 }] },
   value_buy: { label: 'Value buy', trigger: 'Every value snipe rule holds in a window a panel shows', wave: 'sine', peak: 0.24, plays: 'always',
     notes: [{ hz: 784, at: 0, ms: 90 }, { hz: 988, at: 90, ms: 90 }, { hz: 1319, at: 180, ms: 160 }] },
+  // two low-high pairs on a brighter wave, so it is told apart from the value buy's rising run while in another tab
+  whale_signal: { label: 'Whale signal', trigger: 'A whale signal to buy shows in a window a panel shows', wave: 'triangle', peak: 0.3, plays: 'always',
+    notes: [{ hz: 587, at: 0, ms: 110 }, { hz: 880, at: 120, ms: 110 }, { hz: 587, at: 300, ms: 110 }, { hz: 880, at: 420, ms: 220 }] },
 });
 
 // Per-model memory, so a fresh model (a test, an engine restart) starts clean.
 const mem = new WeakMap();
-const memOf = (model) => mem.get(model) ?? mem.set(model, { targets: new Set(), final: new Set(), held: new Set(), stale: false, warned: new Set(), value: new Map() }).get(model);
+const memOf = (model) => mem.get(model) ?? mem.set(model, { targets: new Set(), final: new Set(), held: new Set(), stale: false, warned: new Set(), value: new Map(), whale: new Set() }).get(model);
 
 const VALUE_GAP_MS = 60e3; // value buy: at most one chime a minute per window
 const labelOf = (m) => `${m.asset.toUpperCase()} ${m.horizon}`;
@@ -85,6 +90,19 @@ export function detect(model) {
     const k = `${mk.slug}:${v.side}`; // a repeat replaces its notification rather than stacking another
     out.push(fire('value_buy', 'info', `value_buy:${k}`, `${labelOf(mk)} · value buy`,
       `${v.side === 'up' ? 'Up' : 'Down'} ${fmt.pct(v.odds)} · ${fmt.countdown(v.secsLeft)} left · BTC ${fmt.gap(v.gap)} the price to beat`, mk.pageSlug));
+  }
+  // whale signal: once per window and side while it can still be copied as tested (FRESH_S from the whale's bet), and
+  // again when a second kind agrees; never for two kinds pointing opposite ways. Quiet like the value buy, if so set.
+  const WQ = withDefaults(model.settings).whales, wq = WQ.quiet && (stopCardOf(model) || model.guard?.brk?.until > now || cooldownOf(model));
+  for (const mk of shown.values()) {
+    const W = model.whale?.[mk.slug], A = W?.sig;
+    if (!A || W.other || wq || nowSec - A.at > FRESH_S) continue;
+    const k = `${mk.slug}:${A.side}:${A.rec.two ? 2 : 1}`;
+    if (m.whale.has(k)) continue;
+    m.whale.add(k);
+    const S = A.side === 'up' ? 'Up' : 'Down', at = A.ask == null ? '' : ` at ${fmt.cents(A.ask, { dp: 0 })}`;
+    out.push(fire('whale_signal', 'info', `whale_signal:${mk.slug}`, `${labelOf(mk)} · ${A.rec.two ? 'two whale signals agree' : 'whale signal'}`,
+      `Buy ${S} now${at} and hold it until the window ends. ${A.also ? `${A.short}. ${A.also}` : A.what}`, mk.pageSlug));
   }
   return out;
 }
@@ -143,6 +161,7 @@ const SAMPLE = {
   guard_stop: ['Stop', 'Daily limit hit · −$15.20'],
   reality_check: ['Session check', '1 hr 0 min session · 9 bets · −$3.20'],
   value_buy: ['BTC 15m · value buy', 'Up 68% · 10:52 left · BTC $118 above the price to beat'],
+  whale_signal: ['BTC 15m · whale signal', 'Buy Up now at 63¢ and hold it until the window ends. A top bettor (made 31% on $12,400 staked) bought $340 of Up at 61¢.'],
 };
 
 // Settings → Test: plays now and notifies now, whatever the visibility and toggles.
