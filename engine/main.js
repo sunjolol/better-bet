@@ -17,7 +17,7 @@ import { positionOf } from './position.js';
 import { initialGuard, evaluate, applyAction } from './guardrails.js';
 import * as alerts from './alerts.js';
 import { marketFor, watchOf, isView, hasAids, buildPanelState, buildDashState, sidesOf, upChanceOf, valueFor, ptbOf, phaseOf, lockInOf, finishRecord } from './state.js';
-import { gridOf, minutePoints, sigUsd, wavesAt, projectAt, pastLibrary, pastCount, finishScore, halfTimeOf, gradeHalf, FLOW_MIN, LINES } from './aids.js';
+import { gridOf, minutePoints, sigUsd, wavesAt, projectAt, pastLibrary, pastCount, finishScore, halfTimeOf, gradeHalf, FLOW_MIN, LINES, BIG_USD } from './aids.js';
 import { needleOf, worthOf, linePushes, lineLearned, recordAt, featuresOf, betInputs, ratingModel, judgeOf, addRecords, hourSigma, zKey } from './history.js';
 import { createIntl, intlSlug } from './intl.js';
 import { fee } from '../lib/math.js';
@@ -384,14 +384,16 @@ const intl = createIntl({
 });
 let sweptSince = null;
 const judge = (w) => (wallets.has(w) && walletModel ? judgeOf(wallets.get(w), walletModel) : null);
-// the Big bets inputs for window m at second sec: { intl, us, T, span, usSpan }, a feed null when it is not connected.
+// the Big bets inputs for window m at second sec: { intl, us, T, moveT, span, usSpan }, a feed null when it is not
+// connected; its figures from the bets of the user's floor (BIG_USD) or more, its inputs from those of the measured size.
 // Polymarket US's trade feed runs only while a deck is open, so it counts from then when that is later (usSpan says so).
 function bigOf(m, sec) {
   const { T, look } = bigCfg[m.horizon], from = look === 'left' ? Math.max(m.start, sec - Math.max(FLOW_MIN, m.end - sec)) : m.start;
   const mins = Math.round((sec - from) / 60), span = from > m.start ? `in the last ${mins} minute${mins === 1 ? '' : 's'}` : 'so far in this window';
   const keep = (bs) => bs && bs.filter((b) => b.t >= from && b.t < sec);
   const ib = keep(intl.bets(intlSlug(m.horizon, m.start))), ub = tradeSince[m.slug] != null ? keep(bigTrades.bets(m.slug)) : null;
-  return { intl: ib && betInputs(ib, T, judge), us: ub && betInputs(ub, T), T, span, usSpan: tradeSince[m.slug] > from ? 'since the deck opened' : span };
+  const both = (bs, j) => bs && { ...betInputs(bs, BIG_USD, j), cols: betInputs(bs, T, j).cols };
+  return { intl: both(ib, judge), us: both(ub, null), T: BIG_USD, moveT: T, span, usSpan: tradeSince[m.slug] > from ? 'since the deck opened' : span };
 }
 // the history row's line fields (5 on, history.js) from finishScore's lines, the past charts and the big bets
 const tailOf = (v1, past, v3, big) => [k1000(v1), past, null, k1000(v3), ...(big?.intl?.cols ?? [null, null, null]).map(k1000), ...(big?.us?.cols.slice(0, 2) ?? [null, null]).map(k1000)];

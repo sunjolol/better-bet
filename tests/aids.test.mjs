@@ -172,6 +172,8 @@ assert.deepEqual(finishScore({ ...fin, bets: { T: 500, intl: bet(), us: null } }
 // both sites, Polymarket US (no wallets, so bets counted) since its deck opened; the net is the two sites together
 assert.deepEqual(finishScore({ ...fin, bets: { T: 200, span: 'in the last 3 minutes', usSpan: 'since the deck opened', intl: bet([250, 1, 1, 0]), us: bet(undefined, [400, 2, 0, 0], undefined, [150, 1, 0, 0]) } }).rows[1].slice(1),
   ['down', 'polymarket.com, in the last 3 minutes\nUp: $250 (1 account, 0 top bettors)\nDown: none\nUnderdog: none\n\nPolymarket US, since the deck opened\nUp: none\nDown: $400 (2 bets)\nUnderdog Down: $150 (1 bet)\n\nUp and Down count bets of $200 or more. Underdog bets are $100 or more at 25¢ or less.', 'Down $150']);
+// the needle counting bigger bets than the tip lists says so
+assert.match(finishScore({ ...fin, bets: { T: 200, moveT: 1000, intl: bet(), us: null } }).rows[1][2], /\nThe needle counts Up and Down bets of \$1,000 or more, the size that helped it call past windows, and all underdog bets\.$/);
 assert.equal(finishScore({ ...fin, bets: { T: 200, span: 'so far in this window', intl: null, us: bet() } }).rows[1][2], 'polymarket.com: not connected\n\nPolymarket US, so far in this window\nUp: none\nDown: none\nUnderdog: none\n\nUp and Down count bets of $200 or more. Underdog bets are $100 or more at 25¢ or less.');
 assert.deepEqual(finishScore({ ...fin, past: { up: 4, n: 8 } }).rows[3], ['Past charts', 'flat', 'Similar past charts split 4 and 4.', null]);
 assert.deepEqual(finishScore({ ...fin, past: { up: 5, n: 8 } }).rows[3], ['Past charts', 'up', '5 of 8 similar past charts finished Up.', null]);
