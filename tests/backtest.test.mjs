@@ -218,7 +218,8 @@ function synth(seed, n = 400) {
       const d = B.unpack(file, hz);
       assert.equal(d.windows.length, file[hz].n);
       assert.ok(d.windows.every((w, i) => w.rows.length === M && (w.upWon === 0 || w.upWon === 1) && (!i || d.windows[i - 1].start < w.start)), hz);
-      assert.ok(d.windows.every((w) => w.rows.every((r) => r === null || (r.length === 7 && r[0] >= 1 && r[0] <= r[1] && r[1] <= 99))), `${hz} rows`);
+      // 7 fields from research/lab_windows.mjs; 12 once research/big_bets.mjs adds walls, flow and the whale fields 9 to 11
+      assert.ok(d.windows.every((w) => w.rows.every((r) => r === null || ((r.length === 7 || r.length === 12) && r[0] >= 1 && r[0] <= r[1] && r[1] <= 99))), `${hz} rows`);
     }
   }
 }

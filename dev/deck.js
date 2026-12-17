@@ -65,11 +65,24 @@ function synth(L, el) {
   };
 }
 
+// sample whale signals with the 15m records from research/whale_copy.mjs (mock only; the engine sends the real ones)
+const WH = {
+  top: { kind: 'Top bettor, second half', tag: 'Top bettor', side: 'up', at: fx.now - 12, ask: 0.83, short: 'Top bettor bought $340 at 81¢',
+    what: 'A top bettor (made 31% on $12,400 staked) bought $340 of Up at 81¢, 12 seconds ago.', rec: { n: 536, cents: 0.027, won: 0.52, paid: 0.47 },
+    kindTip: 'A top bettor has made 25% or more on $5,000 or more staked. This kind follows their bets of $50 or more after the window is half over.' },
+  crowd: { kind: '5+ wallets agree, first half', tag: '5 wallets agree', side: 'down', at: fx.now - 40, ask: 0.18, short: '5 wallets put $1,850 on Down',
+    what: '5 wallets put $1,850 on Down, against 2 on Up.', rec: { n: 329, cents: 0.006, won: 0.82, paid: 0.80 },
+    kindTip: 'Five or more wallets bet $200 or more on one side in the first half, at least twice as many as on the other.' },
+  agree: { n: 78, cents: 0.141, won: 0.85, paid: 0.69, two: true },
+};
 const variant = {
   fixture: () => fx,
   mock: fromMock,
   nokey: () => ({ ...fx, feeds: { ...fx.feeds, trades: 'nokey' }, big: [] }),
   empty: () => ({ ...fx, big: [] }),
+  whale: () => ({ ...fx, whale: { sig: WH.top } }),
+  'whale-agree': () => ({ ...fx, whale: { sig: { ...WH.top, also: '5 wallets bet on Up too.', rec: WH.agree } } }),
+  'whale-mix': () => ({ ...fx, whale: { sig: WH.top, other: WH.crowd } }),
   since: () => ({ ...fx, book: { ...fx.book, tradedSince: fx.start + 66 }, bigSince: fx.start + 66 }),
   nofinish: () => ({ ...fx, finish: null }),
   few: () => ({ ...fx, finish: { ...fx.finish, record: { n: 12, right: 0.58, market: 0.67, need: 30, at: '2 minutes left' } } }),

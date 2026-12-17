@@ -137,7 +137,24 @@
   .rec { margin-top: auto; white-space: nowrap; font: 500 11px/17px var(--font-sans); letter-spacing: -.01em; color: var(--text-3); cursor: help; }
   .rec b { color: var(--text-1); font-weight: 600; }
   /* big trades */
-  .bt { display: flex; flex-direction: column; }
+  .bt { display: flex; flex-direction: column; contain: size; overflow: hidden; } .bt > * { flex: none; } /* the book sets the row's height; a whale card pushes older trades out of view */
+  /* Whales signal: four short lines on the side's fill; the disagree state is three lines, outlined in warn */
+  .wh { flex: none; margin: -2px -4px 8px; padding: 6px 8px; border-radius: 6px; border: 1px solid transparent; cursor: help; font-size: 12px; line-height: 17px; color: var(--text-2); }
+  .wh.sig[data-s="up"] { background: color-mix(in srgb, var(--dk-up) 16%, transparent); border-color: color-mix(in srgb, var(--dk-up) 55%, transparent); }
+  .wh.sig[data-s="down"] { background: color-mix(in srgb, var(--dk-down) 16%, transparent); border-color: color-mix(in srgb, var(--dk-down) 55%, transparent); }
+  .wh.mix { border-color: color-mix(in srgb, var(--warn) 60%, transparent); }
+  .wl { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .wl + .wl:not(.wh-h) { margin-top: 2px; }
+  .wh-h, .mix .wl { white-space: nowrap; }
+  .mix .wl .wq { white-space: normal; color: var(--text-3); }
+  .wl .wt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .wl .wt b { color: var(--text-1); font-weight: 700; }
+  .wh-h { height: 22px; justify-content: space-between; }
+  .wh .a { color: var(--text-3); font: 500 11px/1 var(--dk-cap); }
+  .wgo { display: inline-flex; align-items: center; gap: 6px; font: 700 15px/1 var(--dk-cap); letter-spacing: .04em; text-transform: uppercase; color: var(--text-1); }
+  .ws { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; }
+  .ws.up { color: var(--up-text); } .ws.down { color: var(--down-text); }
+  .wk { font: 700 11px/16px var(--dk-cap); letter-spacing: .06em; text-transform: uppercase; color: var(--warn); }
   .r { display: grid; grid-template-columns: 22px 10px minmax(0, 1fr) 26px 46px; align-items: center; column-gap: 6px; height: 22px; padding: 0 8px 0 4px; margin: 0 -4px; font-size: 12.5px; font-variant-numeric: tabular-nums; cursor: help; }
   .r + .r { margin-top: 2px; }
   .r svg { display: block; }
@@ -389,6 +406,25 @@
     live: 'No trades of $50 or more in this window yet.',
   };
   const TIERS = [500, 1000, 2500]; // the size bands: about 8%, 2% and 0.3% of $50+ trades (24 recorded windows, 2026-12-12)
+  // Whales: the newest whale signal (engine d.whale; research/whale_copy.mjs) pinned above the trades it comes from.
+  // sig: what to buy and why; other: a second kind pointing the other way, so both show, flagged. Gone when the window is.
+  const WH_TIP = 'Whales\nBig bets on polymarket.com that were worth copying in past windows, bought at Polymarket US prices after the fee and held to the close. BetterBet never places a bet for you.';
+  function whaleCard(W, nowSec) {
+    const A = W?.sig, B = W?.other;
+    if (!A) return '';
+    const sd = (k) => `<span class="ws ${k}">${tri(k, true)}${k === 'up' ? 'UP' : 'DOWN'}</span>`;
+    const rec = (r) => `${F.cents(r.cents, { sign: true, dp: 1 })} a share`;
+    const why = (x) => `${x.rec.two ? 'When two kinds agreed' : x.kind}: ${rec(x.rec)} after fees over ${F.num(x.rec.n)} past windows (won ${pc(x.rec.won)} at ${c0(x.rec.paid)} on average).\n${x.kindTip}`;
+    if (B) {
+      const one = (x) => `<div class="wl">${sd(x.side)}<span class="wt">${esc(x.tag)}</span></div>`;
+      return `<div class="wh mix"${tip(`${WH_TIP}\n\nWhales disagree: two kinds of whale move point opposite ways.\n\n${why(A)}\n\n${why(B)}`)}><div class="wl wh-h"><span class="wk">Whales disagree</span><span class="a" data-t="${Math.max(A.at, B.at)}">${ageOf(nowSec - Math.max(A.at, B.at))}</span></div>${one(A)}${one(B)}<div class="wl"><span class="wt wq">In past windows like this, neither side clearly did better.</span></div></div>`;
+    }
+    const S = A.side === 'up' ? 'Up' : 'Down';
+    return `<div class="wh sig" data-s="${A.side}"${tip(`${WH_TIP}\n\n${A.what} ${S} costs ${c0(A.ask)} now. Buy ${S} at market and hold to the close, as the test did.\n\n${why(A)}`)}>`
+      + `<div class="wl wh-h"><span class="wgo">Buy ${sd(A.side)}</span><span class="a" data-t="${A.at}">${ageOf(nowSec - A.at)}</span></div>`
+      + `<div class="wl"><span class="wt">${esc(A.short)}</span></div>${A.also ? `<div class="wl"><span class="wt"><b>${esc(A.also)}</b></span></div>` : ''}<div class="wl"><span class="wt">${S} costs <b>${c0(A.ask)}</b> now.</span></div><div class="wl"><span class="wt">Hold to the close.</span></div>`
+      + `<div class="wl"><span class="wt">${A.rec.two ? 'When two kinds agreed, copying' : 'Copying'} made <b>${rec(A.rec)}</b> over ${F.num(A.rec.n)} past windows.</span></div></div>`;
+  }
   function tradesCell(d, nowSec, closed) {
     const list = (d.big || []).slice(0, 12), feed = d.feeds?.trades || 'off';
     const rows = list.map((b) => {
@@ -400,7 +436,7 @@
     // a closed window's ages count back from the close (nowSec stands there): the meta says so, its tip says from when
     const late = d.bigSince > d.start, meta = closed ? 'Before the close' : late ? since(d.bigSince) : '$50 or more';
     const mTip = closed ? tip(`Before the close\nEach age counts back from the close at ${F.clock(d.end * 1000)}${late ? `; trades were recorded ${since(d.bigSince)}` : ''}.`) : '';
-    return `<div class="cell bt"><div class="ttl"><span${tip(TIPS.bt)}>Big trades</span><span class="m"${mTip}>${esc(meta)}</span></div>${rows}</div>`;
+    return `<div class="cell bt"><div class="ttl"><span${tip(TIPS.bt)}>Big trades</span><span class="m"${mTip}>${esc(meta)}</span></div>${closed ? '' : whaleCard(d.whale, nowSec)}${rows}</div>`;
   }
 
   const LINES = {
@@ -521,7 +557,7 @@
     const ages = setInterval(() => {
       if (document.hidden || !d) return;
       const n = nowSec();
-      for (const a of scr.querySelectorAll('.r .a')) { const s = ageOf(n - Number(a.dataset.t)); if (a.textContent !== s) a.textContent = s; }
+      for (const a of scr.querySelectorAll('.r .a, .wh .a')) { const s = ageOf(n - Number(a.dataset.t)); if (a.textContent !== s) a.textContent = s; }
     }, 1000);
 
     const api = {
