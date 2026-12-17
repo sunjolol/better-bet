@@ -10,17 +10,17 @@ const fx = { ...(await (await fetch('fixtures.json')).json()), ...(await (await 
 // states; records are the 15m ones from research/whale_copy.mjs. at: the whale's bet, in seconds.
 {
   const now = fx.value.now / 1000, W = { on: 4, wait: false, today: { n: 3, won: 2 } };
-  const top = { kind: 'Top bettor, second half', side: 'up', at: now - 12, ask: 0.63, short: 'A top bettor bought $340 of Up at 61¢',
-    what: 'A top bettor (made 31% on $12,400 staked) bought $340 of Up at 61¢.', rec: { n: 536, cents: 0.027, won: 0.52, paid: 0.47 },
-    kindTip: 'Top bettor, second half: a wallet that has made 25% or more on $5,000 or more staked bets $50 or more after the window is half over. You buy the same side.' };
-  const crowd = { kind: 'Five wallets agree, first half', side: 'down', at: now - 40, ask: 0.38, short: '5 wallets bet $1,850 on Down', rec: { n: 329, cents: 0.006, won: 0.82, paid: 0.8 },
-    kindTip: 'Five wallets agree, first half: five or more wallets bet $200 or more each on one side in the first half, at least twice as many as on the other side. You buy that side.' };
-  const fade = { kind: 'Bet against a cheap-side bet', side: 'down', at: now - 150, ask: null, short: 'Bets like $600 on Up at 22¢ usually lost',
+  const top = { kind: 'Top bettor buys in the second half', side: 'up', at: now - 12, ask: 0.63, short: 'A top bettor bought $340 of Up at 61¢',
+    what: 'A top bettor (up 31% on $12,400 of bets) bought $340 of Up at 61¢.', rec: { n: 536, cents: 0.027, won: 0.52, paid: 0.47 },
+    kindTip: 'Top bettor buys in the second half\nA bettor who has made 25% or more on at least $5,000 of bets puts $50 or more on a side in the second half. You buy the same side.' };
+  const crowd = { kind: 'Five bettors agree in the first half', side: 'down', at: now - 40, ask: 0.38, short: '5 bettors put $1,850 on Down', rec: { n: 329, cents: 0.006, won: 0.82, paid: 0.8 },
+    kindTip: 'Five bettors agree in the first half\nFive or more bettors put $200 or more each on one side in the first half, at least twice as many as on the other side. You buy that side.' };
+  const fade = { kind: 'Bet against a big bet on the cheaper side', side: 'down', at: now - 150, ask: null, short: 'Bets like $600 on Up at 22¢ usually lost',
     what: 'Someone bought $600 of Up at 22¢. Bets like that usually lost.', rec: { n: 117, cents: 0.084, won: 0.77, paid: 0.66 },
-    kindTip: 'Bet against a cheap-side bet: a wallet with a better-than-average record bets $500 or more on the side priced under 50¢. You buy the other side.' };
-  fx.whaleIdle = { ...fx.value, whale: { ...W, sig: null, last: 'Last signal: 7:52 PM, Up (top bettor, second half). Up won.' } };
+    kindTip: 'Bet against a big bet on the cheaper side\nA bettor with a better-than-average record puts $500 or more on the side priced under 50¢. You buy the other side.' };
+  fx.whaleIdle = { ...fx.value, whale: { ...W, sig: null, last: 'Last signal at 7:52 PM said buy Up. Up won.' } };
   fx.whaleSignal = { ...fx.value, whale: { ...W, sig: top } };
-  fx.whaleAgree = { ...fx.value, whale: { ...W, sig: { ...top, also: '5 wallets bet on Up too.', rec: { n: 78, cents: 0.141, won: 0.85, paid: 0.69, two: true } } } };
+  fx.whaleAgree = { ...fx.value, whale: { ...W, sig: { ...top, also: '5 bettors bet on Up too.', rec: { n: 78, cents: 0.141, won: 0.85, paid: 0.69, two: true } } } };
   fx.whaleMix = { ...fx.value, whale: { ...W, sig: top, other: crowd } };
   fx.whaleLate = { ...fx.value, whale: { ...W, sig: fade } }; // seen after 90 s, nothing to buy on Down
   fx.whalePricey = { ...fx.value, whale: { ...W, sig: { ...top, ask: 0.99, inRange: false } } }; // Up climbed to 99¢ since

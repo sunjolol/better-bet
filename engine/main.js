@@ -445,7 +445,7 @@ function whaleStep(ms, nowSec) {
     const last = whaleLive.log.filter((e) => e.hz === hz && e.slug !== m.slug).at(-1);
     model.whale[m.slug] = {
       on: on.length, wait: !bets, today: { n: today.length, won: today.filter((e) => e.upWon != null && (e.side === 'up') === e.upWon).length },
-      last: last ? `Last signal: ${fmt.clock(last.t * 1000)}, ${SIDE[last.side]} (${KIND_NAME[last.kind].toLowerCase()}). ${last.upWon == null ? 'No result yet.' : `${last.upWon ? 'Up' : 'Down'} won.`}` : null,
+      last: last ? `Last signal at ${fmt.clock(last.t * 1000)} said buy ${SIDE[last.side]}. ${last.upWon == null ? 'No result yet.' : `${last.upWon ? 'Up' : 'Down'} won.`}` : null,
       sig: A ? card(A, B ? null : also) : null, other: B ? card(B) : null,
     };
   }

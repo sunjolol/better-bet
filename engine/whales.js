@@ -8,16 +8,16 @@ import { fee } from '../lib/math.js';
 
 export const KINDS = ['top', 'favorite', 'agree', 'fade'];
 export const KIND_NAME = {
-  top: 'Top bettor, second half',
-  favorite: 'Big bet on the favorite, second half',
-  agree: 'Five wallets agree, first half',
-  fade: 'Bet against a cheap-side bet',
+  top: 'Top bettor buys in the second half',
+  favorite: 'Big bet on the favorite in the second half',
+  agree: 'Five bettors agree in the first half',
+  fade: 'Bet against a big bet on the cheaper side',
 };
 export const KIND_HINT = {
-  top: 'A wallet that has made 25% or more on $5,000 or more staked bets $50 or more after the window is half over. You buy the same side.',
-  favorite: 'Someone bets $2,000 or more on the side priced 50¢ or more after the window is half over. You buy the same side.',
-  agree: 'Five or more wallets bet $200 or more each on one side in the first half, at least twice as many as on the other side. You buy that side.',
-  fade: 'A wallet with a better-than-average record bets $500 or more on the side priced under 50¢. You buy the other side.',
+  top: 'A bettor who has made 25% or more on at least $5,000 of bets puts $50 or more on a side in the second half. You buy the same side.',
+  favorite: 'Someone puts $2,000 or more on the side priced 50¢ or more in the second half. You buy the same side.',
+  agree: 'Five or more bettors put $200 or more each on one side in the first half, at least twice as many as on the other side. You buy that side.',
+  fade: 'A bettor with a better-than-average record puts $500 or more on the side priced under 50¢. You buy the other side.',
 };
 const FAV_USD = 2000, FADE_USD = 500, AGREE_USD = 200, AGREE_N = 5; // the tested rules' sizes and count
 // the research bought every copy within 90 s of the whale's bet (its ask at the first minute end 30 s or more after it);
@@ -78,20 +78,20 @@ export const copyResult = (ask, won, theta) => (won ? 1 : 0) - ask - fee(ask, th
 // with an earlier signal), tip (the kind's rule). who(wallet) as in signalsOf.
 export function describe(s, who) {
   const F = globalThis.fmt, S = s.side === 'up' ? 'Up' : 'Down', O = s.side === 'up' ? 'Down' : 'Up', b = s.bet;
-  const usd = (v) => F.usd(v, 0), c = (q) => F.cents(q, { dp: 0 }), h = KIND_HINT[s.kind];
-  const tip = `${KIND_NAME[s.kind]}: ${h[0].toLowerCase()}${h.slice(1)}`;
+  const usd = (v) => F.usd(v, 0), c = (q) => F.cents(q, { dp: 0 });
+  const tip = `${KIND_NAME[s.kind]}\n${KIND_HINT[s.kind]}`;
   if (s.kind === 'top') {
     const w = who(b.wallet);
     return { tip, short: `A top bettor bought ${usd(b.usd)} of ${S} at ${c(b.q)}`, also: `A top bettor bought ${S} too.`,
-      what: `A top bettor (made ${F.pct(w.P / w.S)} on ${usd(w.S)} staked) bought ${usd(b.usd)} of ${S} at ${c(b.q)}.` };
+      what: `A top bettor (up ${F.pct(w.P / w.S)} on ${usd(w.S)} of bets) bought ${usd(b.usd)} of ${S} at ${c(b.q)}.` };
   }
   if (s.kind === 'favorite') {
     return { tip, short: `Someone bought ${usd(b.usd)} of ${S} at ${c(b.q)}`, also: `Someone bought ${usd(b.usd)} of ${S} too.`,
       what: `Someone bought ${usd(b.usd)} of ${S}, the favorite, at ${c(b.q)}.` };
   }
   if (s.kind === 'agree') {
-    return { tip, short: `${s.n} wallets bet ${usd(s.usd)} on ${S}`, also: `${s.n} wallets bet on ${S} too.`,
-      what: `${s.n} wallets bet ${usd(s.usd)} on ${S}, and ${s.other || 'none'} on ${O}.` };
+    return { tip, short: `${s.n} bettors put ${usd(s.usd)} on ${S}`, also: `${s.n} bettors bet on ${S} too.`,
+      what: `${s.n} bettors put ${usd(s.usd)} on ${S}, and ${s.other || 'none'} on ${O}.` };
   }
   // the whale bought the other side, cheap: in the research such bets lost 77% (15m) and 66% (5m) of the time
   return { tip, short: `Bets like ${usd(b.usd)} on ${O} at ${c(b.q)} usually lost`, also: `Bets like the ${usd(b.usd)} on ${O} at ${c(b.q)} usually lost.`,

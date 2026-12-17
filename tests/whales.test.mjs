@@ -40,12 +40,12 @@ assert.deepEqual(buyableOf(signalsOf(mixed, m, who), (s) => (s.kind === 'fade' ?
 
 // the card's words
 const d = describe(signalsOf([bet(1500, 1, 0.61, 340, 'top:a')], m, who)[0], who);
-assert.equal(d.what, 'A top bettor (made 31% on $12,400 staked) bought $340 of Up at 61¢.');
-assert.ok(d.tip.startsWith('Top bettor, second half: a wallet that has made 25% or more'));
+assert.equal(d.what, 'A top bettor (up 31% on $12,400 of bets) bought $340 of Up at 61¢.');
+assert.ok(d.tip.startsWith('Top bettor buys in the second half\nA bettor who has made 25% or more'));
 const fd = describe(signalsOf([bet(1020, 1, 0.22, 600, 'plus:b')], m, who)[0], who);
 assert.equal(fd.what, 'Someone bought $600 of Up at 22¢. Bets like that usually lost.');
 assert.equal(fd.also, 'Bets like the $600 on Up at 22¢ usually lost.');
-assert.equal(describe(ag, who).what, '5 wallets bet $1,850 on Down, and none on Up.');
+assert.equal(describe(ag, who).what, '5 bettors put $1,850 on Down, and none on Up.');
 
 // records: the tested one plus the live copies
 const r0 = recordOf(BASE.top['15m']);

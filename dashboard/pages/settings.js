@@ -623,17 +623,17 @@ function drawWhales() {
   const rec = (k, hz) => {
     const r = recordOf(BASE[k][hz], live?.[k]?.[hz]), c = r.cents * 100;
     return h('div', { class: 'set-side num', style: 'flex-direction:column;align-items:flex-end;justify-content:center' },
-      h('span', { style: `color:var(--${c < 0 ? 'loss' : 'text-1'})` }, `${c < 0 ? '−' : '+'}${Math.abs(c).toFixed(1)}¢ a share`), h('small', {}, `over ${r.n.toLocaleString('en-US')} windows`));
+      h('span', { style: `color:var(--${c < 0 ? 'loss' : 'text-1'})` }, `${c < 0 ? '−' : '+'}${Math.abs(c).toFixed(1)}¢ a share`), h('small', {}, `average of ${r.n.toLocaleString('en-US')} windows`));
   };
   const cell = (t) => h('div', { class: 'set-side', style: 'border-top:0;min-height:24px;justify-content:flex-end' }, t);
   redraw(P.whales,
-    h('p', { class: 'set-p' }, 'When a kind you switch on fires, the panel shows what to buy and why, with a chime. Records are what copying made: the Polymarket US price within 90 seconds of the whale, plus the fee, held until the window ended. Copies were only bought at 2¢ to 98¢, so a move priced outside that is skipped. They update with every window the panel shows.'),
+    h('p', { class: 'set-p' }, 'When a signal you switch on appears, the panel says which side to buy, with a chime. Each number is what buying that side made a share on average, after fees, in past windows with that signal: bought on Polymarket US within 90 seconds of the whale\'s bet and held until the window ended. Signals priced at 99¢ or more (or 1¢ or less) are skipped. The numbers update with every window the panel shows.'),
     h('div', { class: 'set-alerts', style: 'grid-template-columns:minmax(0,1fr) 130px 130px auto;align-items:stretch;margin-top:var(--sp-4)' },
       h('div', { style: 'border-top:0;min-height:24px' }), cell('15m windows'), cell('5m windows'), h('div', { style: 'border-top:0;min-height:24px' }),
       ...KINDS.flatMap((k) => [nm(KIND_NAME[k], KIND_HINT[k]), rec(k, '15m'), rec(k, '5m'),
-        h('div', {}, toggle({ label: KIND_NAME[k], hideLabel: true, checked: W[k], onChange: (on) => setW(k, on, `${KIND_NAME[k]} is ${on ? 'on' : 'off'}.`) }))])),
+        h('div', {}, toggle({ label: KIND_NAME[k], hideLabel: true, checked: W[k], onChange: (on) => setW(k, on, `"${KIND_NAME[k]}" is ${on ? 'on' : 'off'}.`) }))])),
     h('div', { class: 'set-alerts', style: 'margin-top:var(--sp-5)' },
-      nm('Whale signal chime', 'When a signal to buy shows, and again when a second kind agrees; desktop notification too when no panel is in view'),
+      nm('Whale signal chime', 'Plays when a signal to buy appears, and again when a second signal agrees. Also sends a desktop notification when no panel is in view.'),
       h('div', {}, toggle({ label: 'Whale signal chime', hideLabel: true, checked: s.alerts.whale_signal, onChange: (on) => save({ ...withDefaults(P.ctx.settings), alerts: { ...withDefaults(P.ctx.settings).alerts, whale_signal: on } }, `Whale signal chime is ${on ? 'on' : 'off'}.`) })),
       h('div', {}, button({ label: 'Test', icon: 'play', onClick: () => testAlert('whale_signal') })),
       nm('Quiet during cool-down and breaks', 'No whale chime while a cool-down, break or stop is showing'),

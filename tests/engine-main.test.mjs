@@ -296,7 +296,7 @@ const signedStop = () => F.db.meta?.get('signedStop');
   await until(() => F.tones.length === 4, 'the whale chime played');
   assert.deepEqual(F.tones, [587, 880, 587, 880]);
   const wh = panel.last().whale;
-  assert.deepEqual([wh.sig.kind, wh.sig.side, wh.sig.what, wh.sig.rec.n, wh.today.n], ['Five wallets agree, first half', 'up', '5 wallets bet $1,500 on Up, and 1 on Down.', 573, 1]); // the early Down bet counts: wallets agree from their first bet
+  assert.deepEqual([wh.sig.kind, wh.sig.side, wh.sig.what, wh.sig.rec.n, wh.today.n], ['Five bettors agree in the first half', 'up', '5 bettors put $1,500 on Up, and 1 on Down.', 573, 1]); // the early Down bet counts: wallets agree from their first bet
   assert.deepEqual(F.db.meta.get('whaleLive').v.log.map((x) => [x.kind, x.side, x.upWon]), [['agree', 'up', null]]);
   const dp = decks(deck).at(-1).finish.rows[1];
   assert.match(dp[2], /^polymarket\.com, since betting opened on this window\nUp: \$1,500 \(5 accounts, 0 top bettors\)\nDown: \$500 \(1 account, 0 top bettors\)\n/);

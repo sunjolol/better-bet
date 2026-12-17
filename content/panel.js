@@ -31,7 +31,7 @@
     feeds: 'Data feeds\nLive means all data is fresh. Otherwise each late feed is listed with its age, or offline: BTC price, share prices or your trades.',
     flag: 'Bet tags\nfast: placed within your re-entry window (Settings) after a loss. revenge: also at least 1.5× the stake of the bet that lost. break: placed during a break.',
     cool: 'Cool-down\nA pause for your re-entry window (Settings) after a losing bet. Nothing is blocked.',
-    whales: 'Whales\nBig bets on polymarket.com that were worth copying in past windows: bought on Polymarket US within 90 seconds, fee included, and held until the window ended. BetterBet never places a bet for you.',
+    whales: 'Whales\nBig bets on polymarket.com worth following, or betting against, in past windows. Past results count buys here within 90 seconds of the bet, held until the window ended.',
     lights: 'Indicators\nHow many of 28 charts agree with the underdog, or with your side while you hold (the arrow). Past tests found no proven edge in more agreement.',
     value: 'Value snipe\nYour own rules from Settings. The bar fills as the favorite\'s chance nears your odds line, and it chimes when every check passes (at most once a minute).',
   };
@@ -285,8 +285,9 @@
       if (!W) return '';
       const age = (t) => Math.max(0, Math.round(s.now / 1000 - t)); // at: the whale's bet, in seconds
       const ago = (t) => { const n = age(t); return n < 60 ? `${n} second${n === 1 ? '' : 's'} ago` : `${Math.floor(n / 60)} min ${n % 60} s ago`; };
-      const rec = (r) => `copying made ${F.cents(r.cents, { sign: true, dp: 1 })} a share after fees over ${F.num(r.n)} past windows`;
-      const recTip = (r) => `Past copies won ${F.pct(r.won)} of the time and cost ${c0(r.paid)} a share on average.`;
+      // what buying that side made in past windows with this signal (engine/whales.js recordOf): per share, after fees
+      const rec = (x) => `In ${F.num(x.rec.n)} past windows ${x.rec.two ? 'where two signals agreed' : 'with this signal'}, buying ${SIDE[x.side]} ${x.rec.cents < 0 ? 'lost' : 'made'} ${F.cents(Math.abs(x.rec.cents), { dp: 1 })} a share on average, after fees.`;
+      const recTip = (x) => `Buying ${SIDE[x.side]} won ${F.pct(x.rec.won)} of the time, at ${c0(x.rec.paid)} a share on average, bought within 90 seconds of the whale's bet and held to the end.`;
       const cost = (A) => (A.ask == null ? `${SIDE[A.side]} has no sellers right now.` : `${SIDE[A.side]} costs <b class="num">${c0(A.ask)}</b> now.`);
       const side = (k) => `<span class="sd ${k}">${I(k, 14)}${k.toUpperCase()}</span>`;
       const today = W.today ? `<span class="lt-n num">${W.today.n ? `Today: ${W.today.n} signal${W.today.n === 1 ? '' : 's'}, ${W.today.won} won` : 'No signals today'}</span>` : '';
@@ -296,14 +297,15 @@
           + `<div class="wh-r ms">${W.wait ? "Waiting for polymarket.com's bets." : `Watching ${W.on} kind${W.on === 1 ? '' : 's'} of whale move on polymarket.com.`}</div><div class="wh-r ms">${W.last ? esc(W.last) : ''}</div></section>`;
       }
       if (B) {
-        const one = (x) => `<div class="wh-r">${side(x.side)}<span class="wh-t">${esc(x.short)}</span><span class="sp"></span><span class="ms num">${F.cents(x.rec.cents, { sign: true, dp: 1 })} a share</span></div>`;
-        return `<section class="card wh mix"${tip(`${TIP.whales}\n\nTwo kinds of whale move point opposite ways. In past windows like this, neither side clearly did better.\n\n${A.kindTip}\n\n${B.kindTip}`)}><div class="wh-r"><span class="micro vb-lab">${I('caution', 13)}WHALES DISAGREE</span><span class="wh-t ms">Two kinds of whale move point opposite ways</span><span class="sp"></span><span class="ms num">${ago(Math.max(A.at, B.at))}</span></div>${one(A)}${one(B)}</section>`;
+        const one = (x) => `<div class="wh-r">${side(x.side)}<span class="wh-t">${esc(x.short)}</span><span class="sp"></span><span class="ms num">${ago(x.at)}</span></div>`;
+        return `<section class="card wh mix"${tip('Whales disagree\nTwo signals in this window point opposite ways. In past windows like this, neither side clearly did better.')}><div class="wh-r"><span class="micro vb-lab">${I('caution', 13)}WHALES DISAGREE</span><span class="wh-t ms">Signals point both ways, so no side to buy</span></div>${one(A)}${one(B)}</section>`;
       }
-      // the record is for copies bought within 90 s of the whale's bet (engine/whales.js FRESH_S) at 2¢ to 98¢ (buyable):
-      // outside either, no "now"
-      const how = age(A.at) > 90 ? 'only tested within 90 seconds of the whale' : A.inRange === false ? 'only tested at 2¢ to 98¢' : 'now and hold it until the window ends';
-      return `<section class="card wh sig ${A.side}"${tip(`${TIP.whales}\n\n${A.what}${A.also ? ` ${A.also}` : ''} ${cost(A).replace(/<[^>]+>/g, '')}\n\n${A.kindTip}\n\n${recTip(A.rec)}`)}><div class="wh-r"><span class="micro vb-lab">${I('bell', 13)}WHALES</span><span class="wh-go">Buy ${side(A.side)}</span><span class="wh-t ms">${how}</span><span class="sp"></span><span class="ms num">${ago(A.at)}</span></div>`
-        + `<div class="wh-r"><span class="wh-t">${A.also ? `${esc(A.short)}. <b>${esc(A.also)}</b>` : esc(A.what)} ${cost(A)}</span></div><div class="wh-r ms"><span class="wh-t">${A.rec.two ? 'Two kinds agreed' : esc(A.kind)}: ${rec(A.rec)}.</span></div></section>`;
+      // past results count buys within 90 s of the whale's bet (engine/whales.js FRESH_S) at 2¢ to 98¢ (buyable):
+      // outside either, the card stops saying "Buy" and says why
+      const late = age(A.at) > 90 ? 'Too late to buy, the signal is over 90 seconds old' : A.inRange === false ? `Too late to buy at ${c0(A.ask)}` : null;
+      const head = late ? `${side(A.side)}<span class="wh-t ms">${late}</span>` : `<span class="wh-go">Buy ${side(A.side)}</span><span class="wh-t ms">now and hold until the window ends</span>`;
+      return `<section class="card wh sig ${A.side}"${tip(`${A.kindTip}\n\n${recTip(A)}`)}><div class="wh-r"><span class="micro vb-lab">${I('bell', 13)}WHALES</span>${head}<span class="sp"></span><span class="ms num">${ago(A.at)}</span></div>`
+        + `<div class="wh-r"><span class="wh-t">${A.also ? `${esc(A.short)}. <b>${esc(A.also)}</b>` : esc(A.what)} ${cost(A)}</span></div><div class="wh-r ms"><span class="wh-t">${esc(rec(A))}</span></div></section>`;
     }
 
     // value-snipe indicators (engine lib/lights.js): 10 dots read toward the underdog, or the side held (L.side), in groups trend · pullback · turn.

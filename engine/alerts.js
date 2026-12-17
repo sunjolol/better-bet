@@ -27,7 +27,7 @@ export const ALERTS = Object.freeze({
   value_buy: { label: 'Value buy', trigger: 'Every value snipe rule holds in a window a panel shows', wave: 'sine', peak: 0.24, plays: 'always',
     notes: [{ hz: 784, at: 0, ms: 90 }, { hz: 988, at: 90, ms: 90 }, { hz: 1319, at: 180, ms: 160 }] },
   // two low-high pairs on a brighter wave, so it is told apart from the value buy's rising run while in another tab
-  whale_signal: { label: 'Whale signal', trigger: 'A whale signal to buy shows in a window a panel shows', wave: 'triangle', peak: 0.3, plays: 'always',
+  whale_signal: { label: 'Whale signal', trigger: 'A whale signal to buy appears in a window you have open', wave: 'triangle', peak: 0.3, plays: 'always',
     notes: [{ hz: 587, at: 0, ms: 110 }, { hz: 880, at: 120, ms: 110 }, { hz: 587, at: 300, ms: 110 }, { hz: 880, at: 420, ms: 220 }] },
 });
 
