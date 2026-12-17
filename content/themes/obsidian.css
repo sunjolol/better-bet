@@ -100,9 +100,11 @@
 .lg.live { outline: 1.5px solid var(--ob-ember); outline-offset: 2px; }
 
 /* the bet list: a pressed well, rows in mono like the dashboard table */
-/* panel.js fits floor((height - 20) / 28) rows: 26px rows leave room for the taller header, so the last row is never cut */
-.tape { --tape-row: 26px; margin-top: 6px; padding: 0 12px; border-radius: 16px; background: var(--pt-well-bg); box-shadow: var(--ob-press-sm); }
-.tape > .micro { height: 24px; }
+/* panel.js fits as many 26px rows as the well holds under TODAY; the room left over is shared by the rows (8px each at
+   most), so it never pools under the last one. 8px above TODAY keeps it off the well's rounded top. */
+.tape { --tape-row: 26px; margin-top: 6px; padding: 8px 12px 6px; border-radius: 16px; background: var(--pt-well-bg); box-shadow: var(--ob-press-sm); }
+.tape > .micro { height: 22px; }
+.tape > .tr, .tape > .more { flex: 1 0 var(--tape-row); max-height: calc(var(--tape-row) + 8px); }
 .tr { font-family: var(--ob-mono); font-size: 11.5px; letter-spacing: -0.03em; color: var(--text-1); }
 .tr + .tr, .tr + .more { border-top: 1px solid rgba(255, 255, 255, 0.045); }
 .tr-s, .tr .chip, .ac { font-family: var(--font-sans); letter-spacing: 0; }

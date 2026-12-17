@@ -135,6 +135,7 @@ button:disabled { cursor: default; }
 
 /* ---------- body ---------- */
 .bd { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: var(--block-gap); padding: var(--block-gap) var(--pad-x) 0; scrollbar-width: thin; scrollbar-color: var(--bg-4) transparent; }
+.bd:last-child { padding-bottom: var(--block-gap); } /* no footer while every feed is live: keep the last block off the edge */
 .card { background: var(--bg-1); border-radius: var(--r-lg); }
 
 /* Now card: hero (104) + chart (128 / 168 tall) */

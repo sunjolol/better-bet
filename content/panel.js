@@ -416,15 +416,15 @@
       return `<div class="bk${grow ? ' grow' : ''}" data-k="brk"><div class="bk-c" inert>${inner}</div><div class="bk-o"><div class="micro">${BRK[b.kind] || 'ON A BREAK'}</div>${cd}<button class="lk" data-act="g" data-arg="endBreak">End break</button></div></div>`;
     }
 
-    // one "Live" when nothing is late; otherwise only the late feeds
+    // only the late feeds: nothing when every feed is live (the user's call, 2026-12-17: its room goes to the results log)
     function footer(feeds) {
       const item = (cls, icon, txt) => `<span class="fd${cls}">${I(icon)}<span class="num">${esc(txt)}</span></span>`;
       if (!feeds) return `<div class="ft">${item(' f-wait', 'stale', 'Waiting for BetterBet')}</div>`;
       const late = FEEDS.filter(([k]) => !['live', 'off', undefined].includes(feeds[k]?.status));
-      return `<div class="ft"${tip(TIP.feeds)}>${late.length ? late.map(([k, name]) => {
+      return !late.length ? '' : `<div class="ft"${tip(TIP.feeds)}>${late.map(([k, name]) => {
         const f = feeds[k];
         return item(` f-${f.status}`, f.status === 'delayed' ? 'ring' : 'dot', f.status === 'down' ? `${name} offline` : `${name} ${F.age(f.ageMs)} old`);
-      }).join('') : item(' f-live', 'dot', 'Live')}</div>`;
+      }).join('')}</div>`;
     }
 
     function skeleton() {
@@ -475,9 +475,15 @@
       box.className = `in${L ? ' lost' : ''}`;
       paint();
       if (!s || ui.collapsed) return;
-      // the tape shows as many 28px rows as its box holds; the box height never depends on its rows
+      // the tape shows as many rows as its box holds, at the theme's row height and below its TODAY line and padding;
+      // the box height never depends on its rows
       const tp = box.querySelector('.tape');
-      const fit = tp?.clientHeight ? Math.max(1, Math.floor((tp.clientHeight - 20) / 28)) : ui.fit;
+      let fit = ui.fit;
+      if (tp?.clientHeight) {
+        const cs = getComputedStyle(tp), row = parseFloat(cs.getPropertyValue('--tape-row')) || 28;
+        const head = (tp.firstElementChild?.getBoundingClientRect().bottom ?? 0) - tp.getBoundingClientRect().top;
+        fit = Math.max(1, Math.floor((tp.clientHeight - head - parseFloat(cs.paddingBottom)) / row));
+      }
       if (fit !== ui.fit) { ui.fit = fit; paint(); }
       const kn = box.querySelector('.kn'), li = box.querySelector('.li');
       // a chart can change size while the panel does not (stylesheet or font load, hero reflow): watch the charts too
@@ -684,7 +690,7 @@
       else mode = 'drawer';
       const side = mode === 'drawer' ? 'left' : 'right';
       const off = mode === 'margin' ? sbw + Math.max(0, Math.floor((vw - MAIN_MAX) / 2) - W - 24) : side === 'right' ? sbw : 0; // margin: 24px right of main, next to the ticket
-      // the chart takes the height the fixed zones leave (header 40 · verdict 48 · hero 80 · cards 156 · results log 28 · 6 tape rows 188 · footer 32 · gaps 36);
+      // the chart takes the height the fixed zones leave (header 40 · verdict 48 · hero 80 · cards 156 · results log 28 · 6 tape rows 188 · footer 32, only while a feed is late (otherwise the results log has it) · gaps 36);
       const nowChart = clamp(innerHeight - navTop - 608, 128, 300);
       host.style.cssText = `all:initial;position:fixed;top:${navTop}px;bottom:0;${side}:${off}px;width:${W}px;z-index:2147483646;--font-page:${font};--now-chart:${nowChart}px`;
       pushCss = mode === 'push' ? `html{margin-right:${W}px!important}` : mode === 'drawer' ? `html{margin-left:${RAIL}px!important}` : '';

@@ -103,9 +103,11 @@
 .lg.live { outline: 1.5px solid #6f80a6; outline-offset: 2px; }
 
 /* the bet list sits in a sunken well, rows split by an etched line */
-/* panel.js fits floor((height - 20) / 28) rows: 26px rows leave room for the taller header, so the last row is never cut */
-.tape { --tape-row: 26px; margin-top: 6px; padding: 0 12px; border-radius: 18px; background: var(--fr-well); box-shadow: var(--pt-well); }
-.tape > .micro { height: 24px; }
+/* panel.js fits as many 26px rows as the well holds under TODAY; the room left over is shared by the rows (8px each at
+   most), so it never pools under the last one. 8px above TODAY keeps it off the well's rounded top. */
+.tape { --tape-row: 26px; margin-top: 6px; padding: 8px 12px 6px; border-radius: 18px; background: var(--fr-well); box-shadow: var(--pt-well); }
+.tape > .micro { height: 22px; }
+.tape > .tr, .tape > .more { flex: 1 0 var(--tape-row); max-height: calc(var(--tape-row) + 8px); }
 .tr { color: var(--text-1); }
 .tr + .tr, .tr + .more { border-top: 1px solid rgba(130, 152, 194, 0.22); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55); }
 .tr-n .dot { width: 7px; height: 7px; }
@@ -118,7 +120,7 @@
 .tr .chip { height: 18px; padding: 0 8px; }
 .ac { height: 16px; padding: 0 6px; }
 .chip.warn { color: #6b3203; background: linear-gradient(135deg, #ffe9d6, #ffd4b0); box-shadow: 0 3px 8px rgba(255, 150, 80, 0.32), -2px -2px 5px rgba(255, 255, 255, 0.85); }
-.more button { height: 26px; margin-left: 2px; padding: 0 8px 0 12px; border-radius: var(--r-pill); color: var(--fr-ink); background: var(--fr-surf-btn); box-shadow: var(--fr-raise-xs); }
+.more button { height: 20px; margin-left: 2px; padding: 0 8px 0 12px; /* inside its row, clear of the line above */ border-radius: var(--r-pill); color: var(--fr-ink); background: var(--fr-surf-btn); box-shadow: var(--fr-raise-xs); }
 .more button:hover { background: linear-gradient(145deg, #f8fafe, #e6edf7); }
 
 /* footer: the live feed is a lit blue bead */
