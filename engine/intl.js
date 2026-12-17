@@ -1,7 +1,8 @@
 // Polymarket's international site (polymarket.com): the same BTC 5m and 15m windows as Polymarket US (same start times,
 // slug btc-updown-{5m|15m}-{start}), whose trades are public and name the wallet behind each. Public endpoints, no
 // account, nothing sent but the window and the size: gamma-api (window -> condition id and result, up to 20 windows a
-// request) and data-api /v2/trades (taker trades of $50 or more, the smallest size research/big_bets.mjs tests).
+// request) and data-api /v2/trades (taker trades of $50 or more: the wallet records count
+// them all, for more evidence on each wallet; only bets of $200 or more move the needle, research/big_bets.mjs).
 // - The windows on screen are polled every 5 s (the BTC index's slowest poll; the needle has no use for fresher), for
 //   the Big bets line.
 // - Every BTC window that closes, watched or not (from a day back at start-up, as the window history), is read once

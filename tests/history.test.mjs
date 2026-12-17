@@ -42,6 +42,13 @@ const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   assert.deepEqual(f.record.map((r) => r.lo), [0, 0.05, 0.1]); assert.equal(f.record.reduce((n, r) => n + r.n, 0), 4000);
   const far = f.record[2]; assert.ok(far.n > 1000 && far.won > far.market + 0.05, 'where they disagree widely, the needle is closer to the result');
   assert.equal(fitReading([]), null);
+  // a line seen on only 2 days, splitting those windows perfectly (buyers vs sellers, field 8, from a live session): not
+  // judged yet, so weight 0, never a runaway one; the worth stays near the market (the 2026-12-16 "worth 100¢" bug)
+  const base = make(1), few = base.slice(0, 40).map((w, i) => ({ ...w, start: 1797000000 + (i % 2) * 86400 + i * 900, rows: w.rows.map((r) => [...r.slice(0, 8), w.upWon ? 400 : -400]) }));
+  const g = fitReading([...base.slice(40), ...few]);
+  assert.equal(g.w[6], 0); assert.equal(g.shrink.flow, null); assert.equal(lineLearned(g, 2), false);
+  near(worthOf(g, 0.5, featuresOf([0, 0, 0, 0, 0, 0, null, null, 900])), 0.5, 0.05);
+  assert.equal(needleOf({ ...g, v: 1 }, [2, 0, 0, 0, 0, 0, 0, 0]), sg(2), 'a fit from before the fix is not used');
   // rows -> inputs: the gap line as log-odds (clamped), bets × 1/1000, flow, past charts as −1..1; never recorded = 0
   const x = featuresOf([50, 52, 10, 0, 0, 500, 5, 999, -400, 1200, -300, 50, 700, 100]);
   near(x[0], lg(0.75)); assert.deepEqual(x.slice(1), [1.2, -0.3, 0.05, 0.7, 0.1, -0.4, 3 / 7]);

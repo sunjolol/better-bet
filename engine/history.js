@@ -40,9 +40,14 @@ export function mergeHistory(file, live = []) {
 // Ridge shrinking keeps an input with little evidence near 0, and each group of inputs gets its own strength, so a
 // group that predicts well is never held down by one that does not: the strengths that best predict held-out days
 // (10-fold cross-validation by UTC day: the usual fold count, whole days so a window's rows never sit on both sides),
-// found as one strength for all, then each group tried at every strength in turn, once.
+// found as one strength for all, then each group tried at every strength in turn, once. A group is judged only once
+// every fold holds some of its rows (10 UTC days of it): before that, some held-out days could never show whether it
+// helps, and a line seen on a few days can fit their windows perfectly and run its weight away. Until then its weight is 0
+// and its line says it is still learning.
 export const LINE_NAMES = ['Gap vs typical move', 'Big bets', 'Buyers vs sellers', 'Past charts'];
-const LAMBDAS = [0, 1, 10, 100, 1e3, 1e4, 1e5]; // from no shrinking to every weight pinned near 0 at this data size
+// from no shrinking to speak of at the 60 days' size (1, never 0: no weight can run to infinity) to every weight pinned
+// near 0
+const LAMBDAS = [1, 10, 100, 1e3, 1e4, 1e5];
 const FOLDS = 10;
 const logit = (p) => Math.log(p / (1 - p));
 const sigm = (x) => 1 / (1 + Math.exp(-x));
@@ -75,10 +80,10 @@ function design(windows) {
 }
 
 // Newton steps on the penalized log-likelihood over rows whose fold is not `skip` (−1: every row); lam[j] is column
-// j's ridge strength. Columns that are all 0 there stay at weight 0.
+// j's ridge strength, null to leave it out. Columns left out or all 0 there stay at weight 0.
 function fit(D, lam, skip = -1, w0 = null) {
   const { n, p, X, off, y, fold } = D, w = w0 ? Float64Array.from(w0) : new Float64Array(p), used = new Array(p).fill(false);
-  for (let i = 0; i < n; i++) if (fold[i] !== skip) for (let j = 0; j < p; j++) if (X[i * p + j] !== 0) used[j] = true;
+  for (let i = 0; i < n; i++) if (fold[i] !== skip) for (let j = 0; j < p; j++) if (X[i * p + j] !== 0 && lam[j] != null) used[j] = true;
   const J = used.flatMap((u, j) => (u ? [j] : []));
   for (let j = 0; j < p; j++) if (!used[j]) w[j] = 0;
   for (let it = 0; it < 50; it++) {
@@ -134,11 +139,10 @@ function devianceOf(D, w, only) { // only: the fold to score (−1: every row)
 // The ridge strengths (one per group; group[j] −1: the bias, never shrunk) with the least held-out deviance -> { lam
 // (per column), at (group -> strength), w (the fit on every row), folds (each fold's fit without it) }
 function shrink(D, group) {
-  const G = Math.max(...group) + 1, live = Array.from({ length: G }, (_, g) => {
-    for (let i = 0; i < D.n; i++) for (let j = 0; j < D.p; j++) if (group[j] === g && D.X[i * D.p + j] !== 0) return true;
-    return false;
-  });
-  const vec = (lg) => Float64Array.from(group, (g) => (g < 0 ? 0 : LAMBDAS[lg[g]]));
+  const G = Math.max(...group) + 1, folds = Array.from({ length: G }, () => new Set());
+  for (let i = 0; i < D.n; i++) for (let j = 0; j < D.p; j++) if (group[j] >= 0 && D.X[i * D.p + j] !== 0) folds[group[j]].add(D.fold[i]);
+  const judged = folds.map((f) => f.size === FOLDS);
+  const vec = (lg) => group.map((g) => (g < 0 ? 0 : judged[g] ? LAMBDAS[lg[g]] : null));
   let warm = null;
   const cv = (lg) => {
     const lam = vec(lg), all = (warm = fit(D, lam, -1, warm)), folds = [];
@@ -149,7 +153,7 @@ function shrink(D, group) {
   let best = null;
   for (let l = 0; l < LAMBDAS.length; l++) { const c = cv(Array(G).fill(l)); if (!best || c.dev < best.dev) best = c; }
   for (let g = 0; g < G; g++) {
-    if (!live[g]) continue;
+    if (!judged[g]) continue;
     for (let l = 0; l < LAMBDAS.length; l++) {
       if (l === best.lg[g]) continue;
       const lg = best.lg.slice(); lg[g] = l;
@@ -157,7 +161,7 @@ function shrink(D, group) {
       if (c.dev < best.dev) best = c;
     }
   }
-  return { lam: vec(best.lg), at: best.lg.map((l) => LAMBDAS[l]), w: best.w, folds: best.folds };
+  return { lam: vec(best.lg), at: best.lg.map((l, g) => (judged[g] ? LAMBDAS[l] : null)), w: best.w, folds: best.folds };
 }
 
 // each line's push on the needle (log-odds): its inputs × their weights
@@ -192,15 +196,16 @@ export function fitReading(windows) {
   const W = shrink({ n: D.n, p: 5, X: C, off: D.m.map(logit), y: D.y, fold: D.fold }, [0, 1, 2, 3, -1]);
   const r4 = (x) => Math.round(x * 1e4) / 1e4;
   return {
-    cols: COLS.map((c) => c[0]), w: [...N.w.slice(0, COLS.length)], b: N.w[COLS.length], shrink: Object.fromEntries(GROUPS.map((g, i) => [g, N.at[i]])),
+    v: 2, cols: COLS.map((c) => c[0]), w: [...N.w.slice(0, COLS.length)], b: N.w[COLS.length], shrink: Object.fromEntries(GROUPS.map((g, i) => [g, N.at[i]])),
     worth: { a: [...W.w.slice(0, 4)], b: W.w[4], shrink: W.at },
     record: rec.map((b) => ({ lo: b.lo, n: b.n, won: b.n ? r4(b.won / b.n) : null, said: b.n ? r4(b.said / b.n) : null, market: b.n ? r4(b.market / b.n) : null })),
     loss: loss / D.n, n: D.n, windows: windows.length, days,
   };
 }
 
-// A fit saved before this format (the market-anchored needle) is not used: the needle waits for the next one
-const usable = (f) => Array.isArray(f?.cols) && f.cols.join() === COLS.map((c) => c[0]).join();
+// A fit saved before this format (the market-anchored needle, or v 1, which could run a line's weight away) is not used:
+// the needle waits for the next one
+const usable = (f) => f?.v === 2 && Array.isArray(f.cols) && f.cols.join() === COLS.map((c) => c[0]).join();
 // the needle: the charts' chance that Up wins (0–1) from featuresOf(row); before the first fit, the gap line's own chance
 export function needleOf(f, x) {
   return usable(f) ? sigm(f.b + f.w.reduce((s, w, j) => s + w * x[j], 0)) : sigm(x[0]);
