@@ -21,7 +21,8 @@ export const KIND_HINT = {
 };
 const FAV_USD = 2000, FADE_USD = 500, AGREE_USD = 200, AGREE_N = 5; // the tested rules' sizes and count
 // the research bought every copy within 90 s of the whale's bet (its ask at the first minute end 30 s or more after it).
-// Buying 2 to 6 minutes later did about as well on 15m windows (research/whale_later.mjs), so the card keeps saying buy;
+// Buying later still made money on average on 15m windows, though less the later (research/whale_later.mjs: 3.1¢ a share
+// as tested, 2.9¢ two minutes later, 1.7¢ at four, 0.8¢ at six), so the card keeps saying buy, near the price seen then;
 // the chime, the day's log and the live record still count only signals seen within 90 s, at the price seen then
 export const FRESH_S = 90;
 // the research bought a copy only when its ask was over 1¢ and under 99¢ (research/whale_copy.mjs trade()), so the
