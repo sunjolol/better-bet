@@ -110,6 +110,7 @@ button:disabled { cursor: default; }
   position: relative; flex: none; height: 40px; margin: 4px var(--pad-x); border-radius: var(--r-lg); display: flex; align-items: center; gap: var(--sp-2);
   padding: 0 var(--sp-3) 0 10px; color: var(--text-1);
 }
+.vd[data-k="1"] { height: 28px; } /* one line of text needs no more (user, 2026-12-16); a strip with a button keeps 40px */
 .vd.t-info, .vd.t-caution, .vd.t-stale { background: var(--bg-1); }
 .v-ic { display: grid; place-items: center; flex: none; }
 .v-tx { font-weight: var(--fw-semibold); }
@@ -183,6 +184,20 @@ button:disabled { cursor: default; }
 
 /* Value snipe row (only while its rule is on): its height and gap come out of the chart, down to the 128px chart floor */
 .vb-on .now { height: calc(var(--now-hero) + max(128px, var(--now-chart) - var(--zone-value) - var(--block-gap)) + var(--dz, 0px)); }
+.wh-on .now { height: calc(var(--now-hero) + max(128px, var(--now-chart) - var(--zone-whale) - var(--block-gap)) + var(--dz, 0px)); }
+.vb-on.wh-on .now { height: calc(var(--now-hero) + max(128px, var(--now-chart) - var(--zone-value) - var(--zone-whale) - 2 * var(--block-gap)) + var(--dz, 0px)); }
+/* Whales: three fixed lines, so a signal never moves the rest of the panel */
+.wh { flex: none; height: var(--zone-whale); padding: 7px 10px; display: flex; flex-direction: column; justify-content: space-between; border: 1px solid transparent; }
+.wh-r { display: flex; align-items: center; gap: var(--sp-2); min-height: 16px; font-size: var(--fs-sm); line-height: var(--lh-sm); color: var(--text-2); white-space: nowrap; overflow: hidden; }
+.wh-r:first-child { height: 20px; }
+.wh-t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.wh-go { display: inline-flex; align-items: center; gap: 6px; flex: none; font-weight: var(--fw-semibold); color: var(--text-1); }
+.wh.sig.up { background: var(--up-fill); border-color: var(--up-line); }
+.wh.sig.down { background: var(--down-fill); border-color: var(--down-line); }
+.wh.sig.up .vb-lab { color: var(--up-text); font-weight: var(--fw-semibold); }
+.wh.sig.down .vb-lab { color: var(--down-text); font-weight: var(--fw-semibold); }
+.wh.mix { border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
+.wh.mix .vb-lab { color: var(--warn); font-weight: var(--fw-semibold); }
 .vb { flex: none; height: var(--zone-value); padding: 7px 10px; display: flex; flex-direction: column; justify-content: space-between; border: 1px solid transparent; }
 .vb-top { display: flex; align-items: center; gap: var(--sp-2); height: 20px; }
 .vb-lab { display: inline-flex; align-items: center; gap: 4px; flex: none; min-width: 62px; color: var(--text-3); }

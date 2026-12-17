@@ -6,6 +6,20 @@
 globalThis.chrome ??= {};
 chrome.runtime?.getURL || (chrome.runtime = { getURL: (f) => `../${f}` }); // served outside the extension
 const fx = { ...(await (await fetch('fixtures.json')).json()), ...(await (await fetch('aid-fixtures.json')).json()) };
+// Whales card samples, kept out of fixtures.json (engine.test matches its keys to the engine's, which has no s.whale
+// yet); records are the 15m ones from research/whale_copy.mjs
+{
+  const now = fx.value.now, W = { on: 4, today: { n: 3, won: 2 } };
+  const top = { kind: 'Top bettor, second half', side: 'up', at: now - 12, ask: 0.63, short: 'A top bettor bought $340 of Up at 61¢',
+    what: 'A top bettor (made 31% on $12,400 staked) bought $340 of Up at 61¢.', rec: { n: 536, cents: 0.027, won: 0.52, paid: 0.47 },
+    kindTip: 'Top bettor, second half: a wallet that has made 25% or more on $5,000 or more staked bets $50 or more after the window is half over. You buy the same side.' };
+  const crowd = { kind: 'Five wallets agree, first half', side: 'down', at: now - 40, ask: 0.38, short: '5 wallets put $1,850 on Down', rec: { n: 329, cents: 0.006, won: 0.82, paid: 0.8 },
+    kindTip: 'Five wallets agree, first half: five or more wallets bet $200 or more each on one side, at least twice as many as on the other side. You buy that side.' };
+  fx.whaleIdle = { ...fx.value, whale: { ...W, sig: null, last: 'Last signal: 7:52 PM, Up (top bettor, second half). Up won.' } };
+  fx.whaleSignal = { ...fx.value, whale: { ...W, sig: top } };
+  fx.whaleAgree = { ...fx.value, whale: { ...W, sig: { ...top, also: '5 wallets bet on Up too.', rec: { n: 78, cents: 0.141, won: 0.85, paid: 0.69, two: true } } } };
+  fx.whaleMix = { ...fx.value, whale: { ...W, sig: top, other: crowd } };
+}
 const q = new URLSearchParams(location.search);
 const names = q.get('s')?.split(',') || [...Object.keys(fx), 'connecting', 'lost', 'pm-flat', 'pm-holding'];
 const widths = (q.get('w') || '320,360,440,rail').split(',');

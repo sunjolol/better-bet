@@ -651,21 +651,22 @@ function drawTarget() {
   const ui = TARGET_MODE_UI.find((m) => m.value === T.mode);
   // example: 10 shares bought at 27¢ (the user's usual underdog price) with that buy's fee
   const qty = 10, px = 0.27, f = qty * fee(px, theta), st = startTarget(T, { paid: qty * px + f, cash: -qty * px, fees: f, qty }, theta);
-  const ex = !st ? 'With None, a position has no target until you press + on the panel.'
-    : `Example: 10 shares bought at 27¢ cost $${(qty * px + f).toFixed(2)} with the fee. The target starts at ${Math.round(st.px * 100)}¢.${st.note ? ` ${st.note}` : ''}`;
-  let field = null;
+  const ex = !st ? 'No target until you press + on the panel.'
+    : `They cost $${(qty * px + f).toFixed(2)} with the fee. The target starts at ${Math.round(st.px * 100)}¢.${st.note ? ` ${st.note}` : ''}`;
+  // rows as in Alerts (.set-alerts, which every theme styles): a label with its hint, then its control right beside it.
+  // None has no number, so that row is left out (an empty slot printed "null")
+  const nm = (t, hint) => h('div', { class: 'name', style: 'padding:10px 0' }, t, h('small', {}, hint));
+  const rows = [nm('Starts at', 'How a new position\'s target is set'),
+    h('div', {}, segmented({ label: 'Sell target', value: T.mode, options: TARGET_MODE_UI.map(({ value, label }) => ({ value, label })), onChange: (m) => save('mode', m, `Sell target: ${TARGET_MODE_UI.find((x) => x.value === m).label}.`) }))];
   if (ui.unit) {
     const k = T.mode, r = TARGET_RULES[k], el = h('input', { class: 'set-in num', type: 'number', inputmode: 'decimal', step: r.dp ? 0.1 : 1, min: r.min, max: r.max, value: String(T[k]), 'aria-label': ui.name });
     el.addEventListener('change', () => el.classList.toggle('err', !save(k, el.value, `Sell target: ${ui.unit[0]}${Number(el.value)}${ui.unit[1]}.`)));
-    field = h('div', { class: 'set-limits', style: 'grid-template-columns:minmax(200px,1fr) 200px;margin-top:var(--sp-4)' },
-      h('div', { class: 'name' }, ui.name, h('small', {}, ui.hint)),
-      h('div', {}, h('div', { class: `set-unit${ui.unit[0] ? ' has-pre' : ''} has-post` }, ui.unit[0] ? h('span', { class: 'pre' }, ui.unit[0]) : null, el, h('span', { class: 'post' }, ui.unit[1]))));
+    rows.push(nm(ui.name, ui.hint), h('div', {}, h('div', { class: `set-unit${ui.unit[0] ? ' has-pre' : ''} has-post` }, ui.unit[0] ? h('span', { class: 'pre' }, ui.unit[0]) : null, el, h('span', { class: 'post' }, ui.unit[1]))));
   }
+  rows.push(nm('Example', st ? '10 shares bought at 27¢' : 'With None'), h('div', {}, h('span', { class: 'set-p num' }, ex)));
   redraw(P.target,
-    h('p', { class: 'set-p' }, 'Where the sell target starts when you buy. Move it any time with the minus and plus buttons on the panel. It only watches the price; nothing is ordered.'),
-    segmented({ label: 'Sell target', value: T.mode, options: TARGET_MODE_UI.map(({ value, label }) => ({ value, label })), onChange: (m) => save('mode', m, `Sell target: ${TARGET_MODE_UI.find((x) => x.value === m).label}.`) }),
-    field,
-    h('p', { class: 'set-p small num', style: 'margin-top:var(--sp-4)' }, ex));
+    h('p', { class: 'set-p', style: 'max-width:none' }, 'Where the sell target starts when you buy. Move it any time with the minus and plus buttons on the panel. It only watches the price; nothing is ordered.'),
+    h('div', { class: 'set-alerts', style: 'grid-template-columns:minmax(200px,260px) minmax(0,1fr);align-items:stretch;margin-top:var(--sp-4)' }, ...rows));
 }
 
 // ----- appearance card -----
